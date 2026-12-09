@@ -181,8 +181,9 @@ public class DesignController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletePart(
             @P("projectId") @PathVariable Long projectId,
-            @PathVariable Long partId) {
-        registerService.deletePart(projectId, partId);
+            @PathVariable Long partId,
+            Authentication authentication) {
+        registerService.deletePart(projectId, partId, authentication);
     }
 
     @PatchMapping("/parts/{partId}/status")

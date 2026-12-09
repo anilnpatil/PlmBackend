@@ -3,6 +3,7 @@ package com.nextfirst.plm.design.service;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.parameters.P;
@@ -256,6 +257,7 @@ public class DesignRegisterService {
             Authentication authentication) {
         DesignParts part = partsRepository.findByIdAndMainAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", partId));
+        requireAdminForReadyPart(part, authentication);
 
         String number = request.partNumber().trim();
         boolean numberChanged = !part.getPartNumber().equalsIgnoreCase(number);
@@ -298,9 +300,11 @@ public class DesignRegisterService {
     @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PARTS_UPDATE', 'DESIGN')")
     public void deletePart(
             @P("projectId") Long projectId,
-            Long partId) {
+            Long partId,
+            Authentication authentication) {
         DesignParts part = partsRepository.findByIdAndMainAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", partId));
+        requireAdminForReadyPart(part, authentication);
         auditService.record("DESIGN_PART_DELETED", "DESIGN_PART", part.getId(), part.getPartNumber());
         partsRepository.delete(part);
     }
@@ -314,6 +318,7 @@ public class DesignRegisterService {
             Authentication authentication) {
         DesignParts part = partsRepository.findByIdAndMainAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", partId));
+        requireAdminForReadyPart(part, authentication);
         PartStatus previousStatus = part.getPartStatus();
         part.setPartStatus(request.partStatus());
         if (previousStatus != PartStatus.READY_TO_PURCHASE
@@ -413,6 +418,13 @@ public class DesignRegisterService {
                             authentication, projectId, "PARTS_UPDATE", DESIGN_AREA);
         }
         return authorizationService.hasProjectPermission(authentication, projectId, permission, DESIGN_AREA);
+    }
+
+    private void requireAdminForReadyPart(DesignParts part, Authentication authentication) {
+        if (part.getPartStatus() == PartStatus.READY_TO_PURCHASE
+                && !authorizationService.isSystemAdmin(authentication)) {
+            throw new AccessDeniedException("Only an administrator can edit parts marked Ready to purchase");
+        }
     }
 
     private String blankToNull(String value) {

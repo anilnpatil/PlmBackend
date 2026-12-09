@@ -18,6 +18,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -162,7 +163,7 @@ class DesignRegisterServiceTest {
     }
 
     @Test
-    void allowsAssignedDesignerToChangeReadyPartStatus() {
+    void nonAdminCannotChangeReadyPartStatus() {
         DesignParts part = new DesignParts();
         part.setMainAssembly(mainAssembly);
         part.setPartNumber("P-105");
@@ -173,12 +174,10 @@ class DesignRegisterServiceTest {
         when(partsRepository.findByIdAndMainAssemblyProjectId(31L, 1L)).thenReturn(Optional.of(part));
         when(authorizationService.isSystemAdmin(authentication)).thenReturn(false);
 
-        var response = service.updatePartStatus(
-                1L, 31L, new DesignPartStatusRequest(PartStatus.IN_PROGRESS), authentication);
+        assertThrows(AccessDeniedException.class, () -> service.updatePartStatus(
+                1L, 31L, new DesignPartStatusRequest(PartStatus.IN_PROGRESS), authentication));
 
-        assertEquals(PartStatus.IN_PROGRESS, response.partStatus());
-        assertNull(response.completedDate());
-        verify(partsRepository).save(part);
+        verify(partsRepository, never()).save(any(DesignParts.class));
     }
 
     @Test
@@ -216,7 +215,7 @@ class DesignRegisterServiceTest {
     }
 
     @Test
-    void allowsAssignedDesignerToEditPartAlreadyReadyForPurchase() {
+    void nonAdminCannotEditPartAlreadyReadyForPurchase() {
         DesignParts part = new DesignParts();
         part.setMainAssembly(mainAssembly);
         part.setPartNumber("P-108");
@@ -227,13 +226,32 @@ class DesignRegisterServiceTest {
         when(partsRepository.findByIdAndMainAssemblyProjectId(33L, 1L)).thenReturn(Optional.of(part));
         when(authorizationService.isSystemAdmin(authentication)).thenReturn(false);
 
+        assertThrows(AccessDeniedException.class, () -> service.updatePart(1L, 33L, new DesignPartsRequest(
+                10L, null, "P-108", "Updated bearing", BigDecimal.ONE,
+                null, null, null, null, null, ModeOfPurchase.PURCHASE, PartStatus.READY_TO_PURCHASE),
+                authentication));
+
+        verify(partsRepository, never()).save(any(DesignParts.class));
+    }
+
+    @Test
+    void systemAdminCanEditPartAlreadyReadyForPurchase() {
+        DesignParts part = new DesignParts();
+        part.setMainAssembly(mainAssembly);
+        part.setPartNumber("P-108");
+        part.setPartName("Bearing");
+        part.setQuantity(BigDecimal.ONE);
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        ReflectionTestUtils.setField(part, "id", 33L);
+        when(partsRepository.findByIdAndMainAssemblyProjectId(33L, 1L)).thenReturn(Optional.of(part));
+        when(authorizationService.isSystemAdmin(authentication)).thenReturn(true);
+
         var response = service.updatePart(1L, 33L, new DesignPartsRequest(
                 10L, null, "P-108", "Updated bearing", BigDecimal.ONE,
                 null, null, null, null, null, ModeOfPurchase.PURCHASE, PartStatus.READY_TO_PURCHASE),
                 authentication);
 
         assertEquals("Updated bearing", response.partName());
-        assertEquals(PartStatus.READY_TO_PURCHASE, response.partStatus());
         verify(partsRepository).save(part);
     }
 
@@ -359,10 +377,24 @@ class DesignRegisterServiceTest {
         ReflectionTestUtils.setField(part, "id", 30L);
         when(partsRepository.findByIdAndMainAssemblyProjectId(30L, 1L)).thenReturn(Optional.of(part));
 
-        service.deletePart(1L, 30L);
+        service.deletePart(1L, 30L, authentication);
 
         verify(partsRepository).delete(part);
         verify(auditService).record("DESIGN_PART_DELETED", "DESIGN_PART", 30L, "P-100");
+    }
+
+    @Test
+    void nonAdminCannotDeleteReadyPart() {
+        DesignParts part = new DesignParts();
+        part.setPartNumber("P-100");
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        ReflectionTestUtils.setField(part, "id", 30L);
+        when(partsRepository.findByIdAndMainAssemblyProjectId(30L, 1L)).thenReturn(Optional.of(part));
+        when(authorizationService.isSystemAdmin(authentication)).thenReturn(false);
+
+        assertThrows(AccessDeniedException.class, () -> service.deletePart(1L, 30L, authentication));
+
+        verify(partsRepository, never()).delete(any(DesignParts.class));
     }
 
     @Test
