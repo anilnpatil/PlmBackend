@@ -127,6 +127,36 @@ class AuthorizationServiceTest {
     }
 
     @Test
+    void electricalAccessIsLimitedToTheAssignedElectricalArea() {
+        ProjectAssignment designOnly = new ProjectAssignment();
+        designOnly.setUser(user);
+        addAreaGrant(designOnly, "ELECTRICAL_DESIGN", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findByProjectIdAndUserId(65L, 14L)).thenReturn(Optional.of(designOnly));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 65L, "ELECTRICAL_READ", "ELECTRICAL_DESIGN"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 65L, "ELECTRICAL_UPDATE", "ELECTRICAL_DESIGN"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 65L, "ELECTRICAL_READ", "ELECTRICAL_PURCHASE"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 65L, "ELECTRICAL_UPDATE", "ELECTRICAL_PURCHASE"));
+
+        ProjectAssignment purchaseReadOnly = new ProjectAssignment();
+        purchaseReadOnly.setUser(user);
+        addAreaGrant(purchaseReadOnly, "ELECTRICAL_PURCHASE", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(66L, 14L))
+                .thenReturn(Optional.of(purchaseReadOnly));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 66L, "ELECTRICAL_READ", "ELECTRICAL_PURCHASE"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 66L, "ELECTRICAL_UPDATE", "ELECTRICAL_PURCHASE"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 66L, "ELECTRICAL_READ", "ELECTRICAL_DESIGN"));
+    }
+
+    @Test
     void areaAssignmentMakesProjectVisibleToScopedProjectSearch() {
         when(assignmentRepository.countByUserIdWithAreaAccess(14L)).thenReturn(1L);
 

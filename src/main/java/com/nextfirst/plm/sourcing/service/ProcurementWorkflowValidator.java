@@ -6,11 +6,11 @@ import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
 
-final class ProcurementWorkflowValidator {
+public final class ProcurementWorkflowValidator {
     private ProcurementWorkflowValidator() {
     }
 
-    static void validate(ProcurementWorkflowRequest request) {
+    public static void validate(ProcurementWorkflowRequest request) {
         if (request.quotationStatus() != QuotationStatus.NOT_REQUESTED
                 && request.quotationRequestedDate() == null) {
             throw new IllegalArgumentException("A quotation request date is required once a quotation is requested");

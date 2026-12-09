@@ -8,15 +8,15 @@ import com.nextfirst.plm.supplier.exception.SupplierNotFoundException;
 import com.nextfirst.plm.supplier.repository.SupplierRepository;
 
 @Component
-final class SupplierSelectionResolver {
+public final class SupplierSelectionResolver {
 
     private final SupplierRepository supplierRepository;
 
-    SupplierSelectionResolver(SupplierRepository supplierRepository) {
+    public SupplierSelectionResolver(SupplierRepository supplierRepository) {
         this.supplierRepository = supplierRepository;
     }
 
-    Supplier resolve(Long supplierId, String legacySupplierName, SupplierServiceType serviceType) {
+    public Supplier resolve(Long supplierId, String legacySupplierName, SupplierServiceType serviceType) {
         Supplier supplier;
         if (supplierId != null) {
             supplier = supplierRepository.findById(supplierId)

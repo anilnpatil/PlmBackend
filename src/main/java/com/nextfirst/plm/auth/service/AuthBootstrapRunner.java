@@ -85,12 +85,13 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                     .orElseGet(() -> permissionRepository.save(
                             new AuthPermission(code, code.replace('_', ' '), "PLM authorization permission")));
         }
+        migrateLegacyDesignerRole();
         for (Map.Entry<String, Set<String>> roleDefinition : STARTER_ROLES.entrySet()) {
             var existingRole = roleRepository.findByCodeIgnoreCase(roleDefinition.getKey());
             if (existingRole.isEmpty()) {
                 AuthRole role = new AuthRole();
                 role.setCode(roleDefinition.getKey());
-                role.setName(roleDefinition.getKey().replace('_', ' '));
+                role.setName(roleName(roleDefinition.getKey()));
                 role.setDescription("Initial configurable PLM role");
                 role.getPermissions().addAll(roleDefinition.getValue().stream()
                         .map(code -> permissionRepository.findByCodeIgnoreCase(code).orElseThrow())
@@ -112,7 +113,11 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 Map.entry("STORE", "Store"),
                 Map.entry("ASSEMBLY", "Assembly"),
                 Map.entry("CONTROLS", "Controls"),
-                Map.entry("ELECTRICAL", "Electrical"),
+                Map.entry("ELECTRICAL_DESIGN", "Electrical Design"),
+                Map.entry("ELECTRICAL_PURCHASE", "Electrical Purchase"),
+                Map.entry("ELECTRICAL_MANUFACTURING", "Electrical Manufacturing"),
+                Map.entry("ELECTRICAL_STOCK", "Electrical Stock"),
+                Map.entry("ELECTRICAL_ASSEMBLY", "Electrical Assembly"),
                 Map.entry("SOURCING", "Sourcing"),
                 Map.entry("PURCHASE", "Purchase"),
                 Map.entry("MANUFACTURING", "Manufacturing"),
@@ -146,16 +151,37 @@ public class AuthBootstrapRunner implements ApplicationRunner {
         logger.info("Provisioned the initial administrator account from environment configuration");
     }
 
+    private void migrateLegacyDesignerRole() {
+        var legacyRole = roleRepository.findByCodeIgnoreCase("DESIGNER");
+        if (legacyRole.isPresent() && roleRepository.findByCodeIgnoreCase("MECHANICAL_DESIGNER").isEmpty()) {
+            AuthRole role = legacyRole.get();
+            role.setCode("MECHANICAL_DESIGNER");
+            role.setName(roleName("MECHANICAL_DESIGNER"));
+            role.setDescription("Mechanical design role migrated from DESIGNER");
+            roleRepository.save(role);
+        }
+    }
+
+    private static String roleName(String code) {
+        return switch (code) {
+            case "MECHANICAL_DESIGNER" -> "Mechanical Designer";
+            case "ELECTRICAL_DESIGNER" -> "Electrical Designer";
+            default -> code.replace('_', ' ');
+        };
+    }
+
     private static Map<String, Set<String>> starterRoles() {
         Map<String, Set<String>> roles = new LinkedHashMap<>();
         roles.put("SYSTEM_ADMIN", Set.of(
                 "SYSTEM_ADMIN", "USERS_MANAGE", "ROLES_MANAGE", "AUDIT_READ",
                 "PROJECT_CREATE", "PROJECT_READ", "PROJECT_UPDATE", "PROJECT_DELETE", "PROJECT_ASSIGN"));
         roles.put("PROJECT_MANAGER", Set.of("PROJECT_READ", "PROJECT_UPDATE", "PROJECT_ASSIGN"));
-        roles.put("DESIGNER", Set.of(
+        roles.put("MECHANICAL_DESIGNER", Set.of(
                 "PROJECT_READ", "DESIGN_CREATE", "DESIGN_READ", "DESIGN_UPDATE", "DESIGN_SUBMIT",
                 "ASSEMBLY_CREATE", "ASSEMBLY_READ", "ASSEMBLY_UPDATE",
                 "PARTS_CREATE", "PARTS_READ", "PARTS_UPDATE"));
+        roles.put("ELECTRICAL_DESIGNER", Set.of(
+                "PROJECT_READ", "ELECTRICAL_READ", "ELECTRICAL_UPDATE"));
         roles.put("REVIEWER", Set.of(
                 "PROJECT_READ", "DESIGN_REVIEW", "DESIGN_APPROVE", "DESIGN_RETURN", "DESIGN_READ"));
         roles.put("STORE", Set.of("PROJECT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE", "PARTS_READ"));

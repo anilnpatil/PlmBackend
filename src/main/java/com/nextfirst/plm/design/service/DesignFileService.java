@@ -68,20 +68,42 @@ public class DesignFileService {
             throw new DesignResourceNotFoundException("Part file", partId);
         }
 
+        return resolveRegisteredFile(projectId, part.getFilePath(), "Part file", partId);
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_DESIGN') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_DESIGN') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_PURCHASE') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_PURCHASE') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_MANUFACTURING') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_MANUFACTURING') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_STOCK') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_STOCK') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_ASSEMBLY') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_ASSEMBLY')")
+    public Path getElectricalFile(@P("projectId") Long projectId, String filePath) {
+        return resolveRegisteredFile(projectId, filePath, "Electrical part file", filePath);
+    }
+
+    private Path resolveRegisteredFile(Long projectId, String filePath, String resourceName, Object resourceId) {
+        if (filePath == null || filePath.isBlank()) {
+            throw new DesignResourceNotFoundException(resourceName, resourceId);
+        }
         try {
-            Path file = Path.of(part.getFilePath().trim()).toRealPath();
+            Path file = Path.of(filePath.trim()).toRealPath();
             if (!Files.isRegularFile(file)) {
-                throw new DesignResourceNotFoundException("Part file", partId);
+                throw new DesignResourceNotFoundException(resourceName, resourceId);
             }
             boolean allowed = fileRootRepository.findByProjectIdOrderById(projectId).stream()
                     .map(root -> resolveRegisteredRoot(root.getPath()))
                     .anyMatch(root -> file.startsWith(root));
             if (!allowed) {
-                throw new DesignResourceNotFoundException("Part file", partId);
+                throw new DesignResourceNotFoundException(resourceName, resourceId);
             }
             return file;
         } catch (IOException | InvalidPathException exception) {
-            throw new DesignResourceNotFoundException("Part file", partId);
+            throw new DesignResourceNotFoundException(resourceName, resourceId);
         }
     }
 
@@ -97,6 +119,20 @@ public class DesignFileService {
                 .toList();
         boolean canManage = authorizationService.hasProjectPermission(
                 authentication, projectId, "PARTS_UPDATE", "DESIGN");
+        return new DesignFileRootsResponse(roots, canManage);
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_DESIGN') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_DESIGN')")
+    public DesignFileRootsResponse listRootsForElectrical(
+            @P("projectId") Long projectId,
+            Authentication authentication) {
+        List<DesignFileRootResponse> roots = fileRootRepository.findByProjectIdOrderById(projectId).stream()
+                .map(this::rootResponse)
+                .toList();
+        boolean canManage = authorizationService.hasProjectPermission(
+                authentication, projectId, "ELECTRICAL_UPDATE", "ELECTRICAL_DESIGN");
         return new DesignFileRootsResponse(roots, canManage);
     }
 
@@ -138,6 +174,23 @@ public class DesignFileService {
             + "@authorizationService.hasProjectPermission(authentication, #p0, 'PARTS_UPDATE', 'DESIGN')")
     public DesignFileBrowserResponse browse(
             @P("projectId") Long projectId,
+            Long rootId,
+            String relativeDirectory) {
+        return browseRegisteredFiles(projectId, rootId, relativeDirectory);
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_DESIGN') or "
+            + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_DESIGN')")
+    public DesignFileBrowserResponse browseForElectrical(
+            @P("projectId") Long projectId,
+            Long rootId,
+            String relativeDirectory) {
+        return browseRegisteredFiles(projectId, rootId, relativeDirectory);
+    }
+
+    private DesignFileBrowserResponse browseRegisteredFiles(
+            Long projectId,
             Long rootId,
             String relativeDirectory) {
         List<DesignFileRoot> registeredRoots = fileRootRepository.findByProjectIdOrderById(projectId);

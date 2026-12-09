@@ -1,0 +1,187 @@
+package com.nextfirst.plm.electrical.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.nextfirst.plm.assembly.entity.AssemblyStatus;
+import com.nextfirst.plm.auth.service.AuthAuditService;
+import com.nextfirst.plm.electrical.entity.ElectricalAssembly;
+import com.nextfirst.plm.electrical.entity.ElectricalAssemblyWorkflow;
+import com.nextfirst.plm.electrical.entity.ElectricalModeOfPurchase;
+import com.nextfirst.plm.electrical.entity.ElectricalPart;
+import com.nextfirst.plm.electrical.entity.ElectricalPartStatus;
+import com.nextfirst.plm.electrical.entity.ElectricalProcurementWorkflow;
+import com.nextfirst.plm.electrical.entity.ElectricalStockItem;
+import com.nextfirst.plm.electrical.repository.ElectricalAssemblyWorkflowRepository;
+import com.nextfirst.plm.electrical.repository.ElectricalPartRepository;
+import com.nextfirst.plm.electrical.repository.ElectricalProcurementWorkflowRepository;
+import com.nextfirst.plm.electrical.repository.ElectricalStockItemRepository;
+import com.nextfirst.plm.project.entity.Projects;
+import com.nextfirst.plm.project.repository.ProjectRepository;
+import com.nextfirst.plm.sourcing.dto.ProcurementWorkflowRequest;
+import com.nextfirst.plm.sourcing.dto.ProjectStockUpdateRequest;
+import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
+import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
+import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
+import com.nextfirst.plm.sourcing.entity.QualityStatus;
+import com.nextfirst.plm.sourcing.entity.QuotationStatus;
+import com.nextfirst.plm.sourcing.service.SupplierSelectionResolver;
+import com.nextfirst.plm.supplier.repository.SupplierRepository;
+
+class ElectricalWorkflowServiceTest {
+    private final ElectricalPartRepository partRepository = mock(ElectricalPartRepository.class);
+    private final ElectricalProcurementWorkflowRepository procurementRepository =
+            mock(ElectricalProcurementWorkflowRepository.class);
+    private final ElectricalStockItemRepository stockRepository = mock(ElectricalStockItemRepository.class);
+    private final ElectricalAssemblyWorkflowRepository assemblyWorkflowRepository =
+            mock(ElectricalAssemblyWorkflowRepository.class);
+    private final ProjectRepository projectRepository = mock(ProjectRepository.class);
+    private final AuthAuditService auditService = mock(AuthAuditService.class);
+    private final ElectricalWorkflowService service = new ElectricalWorkflowService(
+            partRepository,
+            procurementRepository,
+            stockRepository,
+            assemblyWorkflowRepository,
+            projectRepository,
+            auditService,
+            new SupplierSelectionResolver(mock(SupplierRepository.class)));
+
+    private Projects project;
+    private ElectricalAssembly assembly;
+    private ElectricalPart part;
+
+    @BeforeEach
+    void setUp() {
+        project = new Projects();
+        ReflectionTestUtils.setField(project, "id", 7L);
+        assembly = new ElectricalAssembly();
+        assembly.setProject(project);
+        assembly.setAssemblyNumber("EA-01");
+        assembly.setName("Control cabinet");
+        ReflectionTestUtils.setField(assembly, "id", 10L);
+        part = new ElectricalPart();
+        part.setAssembly(assembly);
+        part.setPartNumber("EL-31");
+        part.setPartName("Pressure sensor");
+        part.setQuantity(new BigDecimal("2.000"));
+        part.setModeOfPurchase(ElectricalModeOfPurchase.PURCHASE);
+        part.setPartStatus(ElectricalPartStatus.READY_TO_PURCHASE);
+        ReflectionTestUtils.setField(part, "id", 31L);
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+    }
+
+    @Test
+    void purchaseQueueContainsOnlyPartsReadyForElectricalPurchase() {
+        when(partRepository.findReadyForMode(
+                7L, ElectricalModeOfPurchase.PURCHASE, ElectricalPartStatus.READY_TO_PURCHASE))
+                .thenReturn(List.of(part));
+
+        var result = service.purchaseComponents(7L, null);
+
+        assertEquals(1, result.size());
+        assertEquals(31L, result.get(0).electricalPartId());
+        assertEquals("EA-01", result.get(0).mainAssemblyNumber());
+        assertNull(result.get(0).workflowId());
+    }
+
+    @Test
+    void purchaseWorkflowUpdatesAreStoredAgainstElectricalParts() {
+        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
+        when(procurementRepository.findByElectricalPartIdAndWorkflowType(
+                31L, ElectricalModeOfPurchase.PURCHASE)).thenReturn(Optional.empty());
+        when(procurementRepository.save(any(ElectricalProcurementWorkflow.class))).thenAnswer(invocation -> {
+            ElectricalProcurementWorkflow workflow = invocation.getArgument(0);
+            ReflectionTestUtils.setField(workflow, "id", 91L);
+            return workflow;
+        });
+        ProcurementWorkflowRequest request = new ProcurementWorkflowRequest(
+                null, null, QuotationStatus.NOT_REQUESTED, null, null, null, null, null,
+                PurchaseOrderStatus.NOT_RELEASED, null, null, null,
+                PartReceivedStatus.NOT_RECEIVED, QualityStatus.PENDING);
+
+        var result = service.updatePurchaseComponent(7L, 31L, request, null);
+
+        assertEquals(31L, result.electricalPartId());
+        assertEquals(91L, result.workflowId());
+        assertEquals("INR", result.currencyCode());
+        verify(auditService).record(
+                "ELECTRICAL_PURCHASE_WORKFLOW_CREATED", "ELECTRICAL_PROCUREMENT_WORKFLOW", 91L, "EL-31");
+    }
+
+    @Test
+    void manufacturingQueueUsesElectricalManufactureMode() {
+        part.setModeOfPurchase(ElectricalModeOfPurchase.MANUFACTURE);
+        when(partRepository.findReadyForMode(
+                7L, ElectricalModeOfPurchase.MANUFACTURE, ElectricalPartStatus.READY_TO_PURCHASE))
+                .thenReturn(List.of(part));
+
+        var result = service.manufacturingComponents(7L, null);
+
+        assertEquals(1, result.size());
+        assertEquals(31L, result.get(0).electricalPartId());
+        verify(partRepository).findReadyForMode(
+                7L, ElectricalModeOfPurchase.MANUFACTURE, ElectricalPartStatus.READY_TO_PURCHASE);
+    }
+
+    @Test
+    void stockUpdatesPersistElectricalAvailabilityAndWeight() {
+        part.setModeOfPurchase(ElectricalModeOfPurchase.STOCK);
+        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
+        when(stockRepository.findByElectricalPartId(31L)).thenReturn(Optional.empty());
+        when(stockRepository.save(any(ElectricalStockItem.class))).thenAnswer(invocation -> {
+            ElectricalStockItem item = invocation.getArgument(0);
+            ReflectionTestUtils.setField(item, "id", 72L);
+            return item;
+        });
+
+        var result = service.updateStock(
+                7L, 31L, new ProjectStockUpdateRequest(
+                        new BigDecimal("3.500"), AvailabilityStatus.AVAILABLE), null);
+
+        assertEquals(31L, result.electricalPartId());
+        assertEquals(new BigDecimal("3.500"), result.totalWeightKg());
+        assertEquals(AvailabilityStatus.AVAILABLE, result.availabilityStatus());
+        verify(auditService).record(
+                "ELECTRICAL_STOCK_ITEM_CREATED", "ELECTRICAL_STOCK_ITEM", 72L, "EL-31");
+    }
+
+    @Test
+    void assemblyCanStartOnlyForPartsReturnedByElectricalEligibilityQuery() {
+        when(partRepository.findReadyForAssembly(
+                eq(7L),
+                eq(31L),
+                eq(ElectricalPartStatus.READY_TO_PURCHASE),
+                eq(ElectricalModeOfPurchase.PURCHASE),
+                eq(PartReceivedStatus.RECEIVED),
+                eq(ElectricalModeOfPurchase.MANUFACTURE),
+                eq(ElectricalModeOfPurchase.STOCK),
+                eq(AvailabilityStatus.AVAILABLE)))
+                .thenReturn(Optional.of(part));
+        when(assemblyWorkflowRepository.findByElectricalPartId(31L)).thenReturn(Optional.empty());
+        when(assemblyWorkflowRepository.save(any(ElectricalAssemblyWorkflow.class))).thenAnswer(invocation -> {
+            ElectricalAssemblyWorkflow workflow = invocation.getArgument(0);
+            ReflectionTestUtils.setField(workflow, "id", 81L);
+            return workflow;
+        });
+
+        var result = service.startAssembly(7L, 31L, null);
+
+        assertEquals(AssemblyStatus.IN_PROGRESS, result.assemblyStatus());
+        assertEquals("EL-31", result.partNumber());
+        verify(auditService).record(
+                "ELECTRICAL_ASSEMBLY_WORKFLOW_STARTED", "ELECTRICAL_ASSEMBLY_WORKFLOW", 81L, "EL-31");
+    }
+}
