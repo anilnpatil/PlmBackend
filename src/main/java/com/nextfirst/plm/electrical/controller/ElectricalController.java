@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.nextfirst.plm.design.dto.DesignFileBrowserResponse;
+import com.nextfirst.plm.design.dto.DesignFileRootRequest;
+import com.nextfirst.plm.design.dto.DesignFileRootResponse;
 import com.nextfirst.plm.design.dto.DesignFileRootsResponse;
 import com.nextfirst.plm.design.service.DesignFileService;
 import com.nextfirst.plm.electrical.dto.ElectricalAssemblyRequest;
@@ -60,6 +62,23 @@ public class ElectricalController {
             @P("projectId") @PathVariable Long projectId,
             Authentication authentication) {
         return fileService.listRootsForElectrical(projectId, authentication);
+    }
+
+    @PostMapping("/file-roots")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DesignFileRootResponse addFileRoot(
+            @P("projectId") @PathVariable Long projectId,
+            @Valid @RequestBody DesignFileRootRequest request,
+            Authentication authentication) {
+        return fileService.addElectricalRoot(projectId, request, authentication);
+    }
+
+    @DeleteMapping("/file-roots/{rootId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeFileRoot(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long rootId) {
+        fileService.removeElectricalRoot(projectId, rootId);
     }
 
     @GetMapping("/file-browser")

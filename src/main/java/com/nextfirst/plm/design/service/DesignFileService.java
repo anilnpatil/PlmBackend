@@ -23,6 +23,7 @@ import com.nextfirst.plm.design.dto.DesignFileRootRequest;
 import com.nextfirst.plm.design.dto.DesignFileRootResponse;
 import com.nextfirst.plm.design.dto.DesignFileRootsResponse;
 import com.nextfirst.plm.design.entity.DesignFileRoot;
+import com.nextfirst.plm.design.entity.DesignFileRootType;
 import com.nextfirst.plm.design.entity.DesignParts;
 import com.nextfirst.plm.design.exception.DesignResourceNotFoundException;
 import com.nextfirst.plm.design.repository.DesignFileRootRepository;
@@ -83,10 +84,21 @@ public class DesignFileService {
             + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_ASSEMBLY') or "
             + "@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_ASSEMBLY')")
     public Path getElectricalFile(@P("projectId") Long projectId, String filePath) {
-        return resolveRegisteredFile(projectId, filePath, "Electrical part file", filePath);
+        return resolveRegisteredFile(
+                projectId, filePath, "Electrical part file", filePath, DesignFileRootType.ELECTRICAL);
     }
 
     private Path resolveRegisteredFile(Long projectId, String filePath, String resourceName, Object resourceId) {
+        return resolveRegisteredFile(
+                projectId, filePath, resourceName, resourceId, DesignFileRootType.MECHANICAL);
+    }
+
+    private Path resolveRegisteredFile(
+            Long projectId,
+            String filePath,
+            String resourceName,
+            Object resourceId,
+            DesignFileRootType folderType) {
         if (filePath == null || filePath.isBlank()) {
             throw new DesignResourceNotFoundException(resourceName, resourceId);
         }
@@ -95,7 +107,7 @@ public class DesignFileService {
             if (!Files.isRegularFile(file)) {
                 throw new DesignResourceNotFoundException(resourceName, resourceId);
             }
-            boolean allowed = fileRootRepository.findByProjectIdOrderById(projectId).stream()
+            boolean allowed = fileRootRepository.findByProjectIdAndFolderTypeOrderById(projectId, folderType).stream()
                     .map(root -> resolveRegisteredRoot(root.getPath()))
                     .anyMatch(root -> file.startsWith(root));
             if (!allowed) {
@@ -114,7 +126,8 @@ public class DesignFileService {
     public DesignFileRootsResponse listRoots(
             @P("projectId") Long projectId,
             Authentication authentication) {
-        List<DesignFileRootResponse> roots = fileRootRepository.findByProjectIdOrderById(projectId).stream()
+        List<DesignFileRootResponse> roots = fileRootRepository.findByProjectIdAndFolderTypeOrderById(
+                        projectId, DesignFileRootType.MECHANICAL).stream()
                 .map(this::rootResponse)
                 .toList();
         boolean canManage = authorizationService.hasProjectPermission(
@@ -128,7 +141,8 @@ public class DesignFileService {
     public DesignFileRootsResponse listRootsForElectrical(
             @P("projectId") Long projectId,
             Authentication authentication) {
-        List<DesignFileRootResponse> roots = fileRootRepository.findByProjectIdOrderById(projectId).stream()
+        List<DesignFileRootResponse> roots = fileRootRepository.findByProjectIdAndFolderTypeOrderById(
+                        projectId, DesignFileRootType.ELECTRICAL).stream()
                 .map(this::rootResponse)
                 .toList();
         boolean canManage = authorizationService.hasProjectPermission(
@@ -142,29 +156,63 @@ public class DesignFileService {
             @P("projectId") Long projectId,
             DesignFileRootRequest request,
             Authentication authentication) {
+        return addRoot(projectId, request, authentication, DesignFileRootType.MECHANICAL);
+    }
+
+    @Transactional
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_DESIGN')")
+    public DesignFileRootResponse addElectricalRoot(
+            @P("projectId") Long projectId,
+            DesignFileRootRequest request,
+            Authentication authentication) {
+        return addRoot(projectId, request, authentication, DesignFileRootType.ELECTRICAL);
+    }
+
+    private DesignFileRootResponse addRoot(
+            Long projectId,
+            DesignFileRootRequest request,
+            Authentication authentication,
+            DesignFileRootType folderType) {
         Projects project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException(projectId));
         Path root = resolveRegisteredRoot(request.path());
         String path = root.toString();
-        if (fileRootRepository.existsByProjectIdAndPathIgnoreCase(projectId, path)) {
+        if (fileRootRepository.existsByProjectIdAndFolderTypeAndPathIgnoreCase(projectId, folderType, path)) {
             throw new IllegalArgumentException("This server folder is already registered for the project");
         }
 
         DesignFileRoot fileRoot = new DesignFileRoot();
         fileRoot.setProject(project);
         fileRoot.setPath(path);
+        fileRoot.setFolderType(folderType);
         fileRoot.setCreatedBy(authentication.getName());
         fileRoot = fileRootRepository.save(fileRoot);
-        auditService.record("DESIGN_FILE_ROOT_ADDED", "DESIGN_FILE_ROOT", fileRoot.getId(), fileRoot.getPath());
+        String auditAction = folderType == DesignFileRootType.ELECTRICAL
+                ? "ELECTRICAL_FILE_ROOT_ADDED"
+                : "DESIGN_FILE_ROOT_ADDED";
+        auditService.record(auditAction, "DESIGN_FILE_ROOT", fileRoot.getId(), fileRoot.getPath());
         return rootResponse(fileRoot);
     }
 
     @Transactional
     @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PARTS_UPDATE', 'DESIGN')")
     public void removeRoot(@P("projectId") Long projectId, Long rootId) {
-        DesignFileRoot root = fileRootRepository.findByIdAndProjectId(rootId, projectId)
+        removeRoot(projectId, rootId, DesignFileRootType.MECHANICAL);
+    }
+
+    @Transactional
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_DESIGN')")
+    public void removeElectricalRoot(@P("projectId") Long projectId, Long rootId) {
+        removeRoot(projectId, rootId, DesignFileRootType.ELECTRICAL);
+    }
+
+    private void removeRoot(Long projectId, Long rootId, DesignFileRootType folderType) {
+        DesignFileRoot root = fileRootRepository.findByIdAndProjectIdAndFolderType(rootId, projectId, folderType)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Server folder", rootId));
-        auditService.record("DESIGN_FILE_ROOT_REMOVED", "DESIGN_FILE_ROOT", root.getId(), root.getPath());
+        String auditAction = folderType == DesignFileRootType.ELECTRICAL
+                ? "ELECTRICAL_FILE_ROOT_REMOVED"
+                : "DESIGN_FILE_ROOT_REMOVED";
+        auditService.record(auditAction, "DESIGN_FILE_ROOT", root.getId(), root.getPath());
         fileRootRepository.delete(root);
     }
 
@@ -176,7 +224,7 @@ public class DesignFileService {
             @P("projectId") Long projectId,
             Long rootId,
             String relativeDirectory) {
-        return browseRegisteredFiles(projectId, rootId, relativeDirectory);
+        return browseRegisteredFiles(projectId, rootId, relativeDirectory, DesignFileRootType.MECHANICAL);
     }
 
     @Transactional(readOnly = true)
@@ -186,14 +234,16 @@ public class DesignFileService {
             @P("projectId") Long projectId,
             Long rootId,
             String relativeDirectory) {
-        return browseRegisteredFiles(projectId, rootId, relativeDirectory);
+        return browseRegisteredFiles(projectId, rootId, relativeDirectory, DesignFileRootType.ELECTRICAL);
     }
 
     private DesignFileBrowserResponse browseRegisteredFiles(
             Long projectId,
             Long rootId,
-            String relativeDirectory) {
-        List<DesignFileRoot> registeredRoots = fileRootRepository.findByProjectIdOrderById(projectId);
+            String relativeDirectory,
+            DesignFileRootType folderType) {
+        List<DesignFileRoot> registeredRoots = fileRootRepository.findByProjectIdAndFolderTypeOrderById(
+                projectId, folderType);
         DesignFileRoot selectedRoot = registeredRoots.stream()
                 .filter(root -> root.getId().equals(rootId))
                 .findFirst()

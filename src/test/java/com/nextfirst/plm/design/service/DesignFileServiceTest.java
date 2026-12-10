@@ -19,6 +19,7 @@ import org.junit.jupiter.api.io.TempDir;
 import com.nextfirst.plm.auth.service.AuthAuditService;
 import com.nextfirst.plm.auth.service.AuthorizationService;
 import com.nextfirst.plm.design.entity.DesignFileRoot;
+import com.nextfirst.plm.design.entity.DesignFileRootType;
 import com.nextfirst.plm.design.entity.DesignParts;
 import com.nextfirst.plm.design.exception.DesignResourceNotFoundException;
 import com.nextfirst.plm.design.repository.DesignFileRootRepository;
@@ -39,7 +40,8 @@ class DesignFileServiceTest {
         DesignParts part = new DesignParts();
         part.setFilePath(file.toString());
         when(partsRepository.findByIdAndMainAssemblyProjectId(5L, 2L)).thenReturn(Optional.of(part));
-        when(fileRootRepository.findByProjectIdOrderById(2L)).thenReturn(java.util.List.of(fileRoot(tempDir)));
+        when(fileRootRepository.findByProjectIdAndFolderTypeOrderById(2L, DesignFileRootType.MECHANICAL))
+                .thenReturn(java.util.List.of(fileRoot(tempDir)));
 
         DesignFileService service = service();
 
@@ -53,7 +55,8 @@ class DesignFileServiceTest {
         DesignParts part = new DesignParts();
         part.setFilePath(outsideFile.toString());
         when(partsRepository.findByIdAndMainAssemblyProjectId(5L, 2L)).thenReturn(Optional.of(part));
-        when(fileRootRepository.findByProjectIdOrderById(2L)).thenReturn(java.util.List.of(fileRoot(allowedRoot)));
+        when(fileRootRepository.findByProjectIdAndFolderTypeOrderById(2L, DesignFileRootType.MECHANICAL))
+                .thenReturn(java.util.List.of(fileRoot(allowedRoot)));
 
         DesignFileService service = service();
 
@@ -65,7 +68,8 @@ class DesignFileServiceTest {
         Path folder = Files.createDirectory(tempDir.resolve("subassembly"));
         Path file = Files.writeString(folder.resolve("10104 stand lock.pdf"), "design");
         DesignFileRoot root = fileRoot(tempDir);
-        when(fileRootRepository.findByProjectIdOrderById(2L)).thenReturn(java.util.List.of(root));
+        when(fileRootRepository.findByProjectIdAndFolderTypeOrderById(2L, DesignFileRootType.MECHANICAL))
+                .thenReturn(java.util.List.of(root));
         DesignFileService service = service();
 
         var response = service.browse(2L, 12L, "subassembly");
@@ -80,7 +84,8 @@ class DesignFileServiceTest {
     void rejectsBrowsePathOutsideConfiguredRoot(@TempDir Path tempDir) throws IOException {
         Path allowedRoot = Files.createDirectory(tempDir.resolve("allowed"));
         DesignFileRoot root = fileRoot(allowedRoot);
-        when(fileRootRepository.findByProjectIdOrderById(2L)).thenReturn(java.util.List.of(root));
+        when(fileRootRepository.findByProjectIdAndFolderTypeOrderById(2L, DesignFileRootType.MECHANICAL))
+                .thenReturn(java.util.List.of(root));
         DesignFileService service = service();
 
         assertThrows(IllegalArgumentException.class, () -> service.browse(2L, 12L, ".."));
@@ -95,6 +100,19 @@ class DesignFileServiceTest {
         DesignFileService service = service();
 
         assertThrows(DesignResourceNotFoundException.class, () -> service.getPartFile(2L, 5L));
+    }
+
+    @Test
+    void electricalFileMustBeInsideElectricalFolder(@TempDir Path tempDir) throws IOException {
+        Path mechanicalRoot = Files.createDirectory(tempDir.resolve("mechanical"));
+        Path file = Files.writeString(mechanicalRoot.resolve("electrical.pdf"), "electrical");
+        when(fileRootRepository.findByProjectIdAndFolderTypeOrderById(2L, DesignFileRootType.MECHANICAL))
+                .thenReturn(java.util.List.of(fileRoot(mechanicalRoot)));
+        when(fileRootRepository.findByProjectIdAndFolderTypeOrderById(2L, DesignFileRootType.ELECTRICAL))
+                .thenReturn(java.util.List.of());
+
+        assertThrows(DesignResourceNotFoundException.class,
+                () -> service().getElectricalFile(2L, file.toString()));
     }
 
     @Test
@@ -116,6 +134,25 @@ class DesignFileServiceTest {
                 UsernamePasswordAuthenticationToken.authenticated("designer@example.com", "token", java.util.List.of()));
 
         assertEquals(projectFolder.toRealPath().toString(), result.path());
+    }
+
+    @Test
+    void electricalRootUsesItsOwnFolderType(@TempDir Path tempDir) throws IOException {
+        Path projectFolder = Files.createDirectory(tempDir.resolve("electrical"));
+        when(projectRepository.findById(2L)).thenReturn(Optional.of(new Projects()));
+        when(fileRootRepository.save(org.mockito.ArgumentMatchers.any(DesignFileRoot.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        DesignFileService service = service();
+
+        service.addElectricalRoot(
+                2L,
+                new com.nextfirst.plm.design.dto.DesignFileRootRequest(projectFolder.toString()),
+                UsernamePasswordAuthenticationToken.authenticated("designer@example.com", "token", java.util.List.of()));
+
+        org.mockito.ArgumentCaptor<DesignFileRoot> rootCaptor =
+                org.mockito.ArgumentCaptor.forClass(DesignFileRoot.class);
+        org.mockito.Mockito.verify(fileRootRepository).save(rootCaptor.capture());
+        assertEquals(DesignFileRootType.ELECTRICAL, rootCaptor.getValue().getFolderType());
     }
 
     @Test
@@ -142,6 +179,7 @@ class DesignFileServiceTest {
     private DesignFileRoot fileRoot(Path path) {
         DesignFileRoot root = new DesignFileRoot();
         root.setPath(path.toString());
+        root.setFolderType(DesignFileRootType.MECHANICAL);
         ReflectionTestUtils.setField(root, "id", 12L);
         return root;
     }
