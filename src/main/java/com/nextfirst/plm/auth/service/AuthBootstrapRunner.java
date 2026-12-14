@@ -35,9 +35,12 @@ public class AuthBootstrapRunner implements ApplicationRunner {
             "DESIGN_CREATE", "DESIGN_READ", "DESIGN_UPDATE", "DESIGN_SUBMIT", "DESIGN_REVIEW", "DESIGN_APPROVE",
             "DESIGN_RETURN", "PARTS_CREATE", "PARTS_READ", "PARTS_UPDATE",
             "ASSEMBLY_CREATE", "ASSEMBLY_READ", "ASSEMBLY_UPDATE",
-            "STORE_RECEIPT_MANAGE", "STORE_UPDATE",
+            "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE",
+            "PROJECT_QUALITY_READ", "PROJECT_QUALITY_UPDATE",
             "ASSEMBLY_PROGRESS_UPDATE", "CONTROLS_TASK_READ", "CONTROLS_TASK_MANAGE", "CONTROLS_TASK_UPDATE",
             "ELECTRICAL_READ", "ELECTRICAL_UPDATE",
+            "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE",
+            "ELECTRICAL_QUALITY_READ", "ELECTRICAL_QUALITY_UPDATE",
             "SOURCING_SUPPLIER_MANAGE", "SOURCING_QUOTE_MANAGE", "SOURCING_COST_MANAGE",
             "SOURCING_PURCHASE_MANAGE",
             "PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE",
@@ -101,7 +104,21 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 AuthRole role = existingRole.get();
                 AuthPermission projectRead = permissionRepository.findByCodeIgnoreCase("PROJECT_READ")
                         .orElseThrow();
-                if (role.getPermissions().add(projectRead)) {
+                boolean changed = role.getPermissions().add(projectRead);
+                if ("STORE".equalsIgnoreCase(role.getCode())) {
+                    for (String code : Set.of("STORE_RECEIPT_READ", "ELECTRICAL_RECEIVING_READ",
+                            "ELECTRICAL_RECEIVING_UPDATE")) {
+                        changed |= role.getPermissions().add(
+                                permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
+                    }
+                }
+                if ("QUALITY".equalsIgnoreCase(role.getCode())) {
+                    for (String code : Set.of("PROJECT_QUALITY_READ", "PROJECT_QUALITY_UPDATE")) {
+                        changed |= role.getPermissions().add(
+                                permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
+                    }
+                }
+                if (changed) {
                     roleRepository.save(role);
                 }
             }
@@ -115,13 +132,16 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 Map.entry("CONTROLS", "Controls"),
                 Map.entry("ELECTRICAL_DESIGN", "Electrical Design"),
                 Map.entry("ELECTRICAL_PURCHASE", "Electrical Purchase"),
+                Map.entry("ELECTRICAL_RECEIVING", "Electrical Receiving"),
+                Map.entry("ELECTRICAL_QUALITY", "Electrical Quality"),
                 Map.entry("ELECTRICAL_MANUFACTURING", "Electrical Manufacturing"),
                 Map.entry("ELECTRICAL_STOCK", "Electrical Stock"),
                 Map.entry("ELECTRICAL_ASSEMBLY", "Electrical Assembly"),
                 Map.entry("SOURCING", "Sourcing"),
                 Map.entry("PURCHASE", "Purchase"),
                 Map.entry("MANUFACTURING", "Manufacturing"),
-                Map.entry("STOCK", "Project Stock"));
+                Map.entry("STOCK", "Project Stock"),
+                Map.entry("QUALITY", "Quality"));
         areas.forEach((code, name) -> areaRepository.findByCodeIgnoreCase(code)
                 .orElseGet(() -> areaRepository.save(new FunctionalArea(code, name))));
 
@@ -184,7 +204,12 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 "PROJECT_READ", "ELECTRICAL_READ", "ELECTRICAL_UPDATE"));
         roles.put("REVIEWER", Set.of(
                 "PROJECT_READ", "DESIGN_REVIEW", "DESIGN_APPROVE", "DESIGN_RETURN", "DESIGN_READ"));
-        roles.put("STORE", Set.of("PROJECT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE", "PARTS_READ"));
+        roles.put("STORE", Set.of(
+                "PROJECT_READ", "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE", "PARTS_READ",
+                "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE"));
+        roles.put("QUALITY", Set.of(
+                "PROJECT_READ", "PROJECT_QUALITY_READ", "PROJECT_QUALITY_UPDATE",
+                "ELECTRICAL_QUALITY_READ", "ELECTRICAL_QUALITY_UPDATE"));
         roles.put("ASSEMBLY", Set.of(
                 "PROJECT_READ", "ASSEMBLY_READ", "ASSEMBLY_PROGRESS_UPDATE", "PARTS_READ"));
         roles.put("CONTROLS", Set.of("PROJECT_READ", "CONTROLS_TASK_MANAGE", "CONTROLS_TASK_UPDATE"));

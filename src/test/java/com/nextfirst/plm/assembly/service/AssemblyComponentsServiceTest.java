@@ -31,14 +31,23 @@ import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.repository.ProjectRepository;
 import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
+import com.nextfirst.plm.sourcing.entity.PurchaseComponentWorkflow;
+import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
+import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
 
 class AssemblyComponentsServiceTest {
     private final AssemblyComponentWorkflowRepository workflowRepository =
             org.mockito.Mockito.mock(AssemblyComponentWorkflowRepository.class);
     private final ProjectRepository projectRepository = org.mockito.Mockito.mock(ProjectRepository.class);
     private final AuthAuditService auditService = org.mockito.Mockito.mock(AuthAuditService.class);
+    private final PurchaseComponentWorkflowRepository purchaseWorkflowRepository =
+            org.mockito.Mockito.mock(PurchaseComponentWorkflowRepository.class);
+    private final ManufacturingComponentWorkflowRepository manufacturingWorkflowRepository =
+            org.mockito.Mockito.mock(ManufacturingComponentWorkflowRepository.class);
     private final AssemblyComponentsService service =
-            new AssemblyComponentsService(workflowRepository, projectRepository, auditService);
+            new AssemblyComponentsService(
+                    workflowRepository, projectRepository, auditService,
+                    purchaseWorkflowRepository, manufacturingWorkflowRepository);
 
     @BeforeEach
     void setUp() {
@@ -50,7 +59,7 @@ class AssemblyComponentsServiceTest {
         AssemblyComponentResponse component = new AssemblyComponentResponse(
                 31L, 3L, "MAIN-3", "Main assembly", 4L, "SUB-4", "Sub assembly",
                 "P-31", "Bracket", "C:\\designs\\P-31.pdf", new BigDecimal("2"), ModeOfPurchase.PURCHASE,
-                null, null, null);
+                LocalDate.of(2026, 12, 10), null, null, null);
         when(workflowRepository.findEligibleComponents(
                 7L,
                 ModeOfPurchase.PURCHASE,
@@ -66,6 +75,7 @@ class AssemblyComponentsServiceTest {
         assertEquals(1, result.size());
         assertEquals("MAIN-3", result.get(0).mainAssemblyNumber());
         assertEquals("SUB-4", result.get(0).subAssemblyNumber());
+        assertEquals(LocalDate.of(2026, 12, 10), result.get(0).partReceivingDate());
         assertEquals(AssemblyStatus.NOT_STARTED, result.get(0).assemblyStatus());
         verify(workflowRepository).findEligibleComponents(
                 7L,
@@ -80,6 +90,10 @@ class AssemblyComponentsServiceTest {
     @Test
     void startStampsCurrentDateAndSetsInProgress() {
         DesignParts part = eligiblePart();
+        PurchaseComponentWorkflow procurementWorkflow = new PurchaseComponentWorkflow();
+        procurementWorkflow.setPartReceivingDate(LocalDate.of(2026, 12, 10));
+        when(purchaseWorkflowRepository.findByDesignPartId(31L))
+                .thenReturn(Optional.of(procurementWorkflow));
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED, PartStatus.READY_TO_PURCHASE, AvailabilityStatus.AVAILABLE))
@@ -97,6 +111,7 @@ class AssemblyComponentsServiceTest {
         assertEquals(AssemblyStatus.IN_PROGRESS, result.assemblyStatus());
         assertEquals(LocalDate.now(), result.assemblyStartDate());
         assertNull(result.assemblyCompleteDate());
+        assertEquals(LocalDate.of(2026, 12, 10), result.partReceivingDate());
         verify(auditService).record(
                 "ASSEMBLY_WORKFLOW_STARTED", "ASSEMBLY_COMPONENT_WORKFLOW", 81L, "P-31");
     }

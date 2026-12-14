@@ -15,7 +15,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.nextfirst.plm.electrical.dto.ElectricalAssemblyComponentResponse;
+import com.nextfirst.plm.electrical.dto.ElectricalQualityUpdateRequest;
 import com.nextfirst.plm.electrical.dto.ElectricalProcurementComponentResponse;
+import com.nextfirst.plm.electrical.dto.ElectricalReceiptUpdateRequest;
 import com.nextfirst.plm.electrical.dto.ElectricalStockComponentResponse;
 import com.nextfirst.plm.electrical.service.ElectricalWorkflowService;
 import com.nextfirst.plm.sourcing.dto.ProcurementWorkflowRequest;
@@ -46,6 +48,38 @@ public class ElectricalWorkflowController {
             @Valid @RequestBody ProcurementWorkflowRequest request,
             Authentication authentication) {
         return workflowService.updatePurchaseComponent(projectId, electricalPartId, request, authentication);
+    }
+
+    @GetMapping("/receiving/components")
+    public List<ElectricalProcurementComponentResponse> receivingComponents(
+            @P("projectId") @PathVariable Long projectId,
+            Authentication authentication) {
+        return workflowService.receivingComponents(projectId, authentication);
+    }
+
+    @PutMapping("/receiving/components/{electricalPartId}")
+    public ElectricalProcurementComponentResponse updateReceipt(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long electricalPartId,
+            @Valid @RequestBody ElectricalReceiptUpdateRequest request,
+            Authentication authentication) {
+        return workflowService.updateReceipt(projectId, electricalPartId, request, authentication);
+    }
+
+    @GetMapping("/quality/components")
+    public List<ElectricalProcurementComponentResponse> qualityComponents(
+            @P("projectId") @PathVariable Long projectId,
+            Authentication authentication) {
+        return workflowService.qualityComponents(projectId, authentication);
+    }
+
+    @PutMapping("/quality/components/{electricalPartId}")
+    public ElectricalProcurementComponentResponse updateQuality(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long electricalPartId,
+            @Valid @RequestBody ElectricalQualityUpdateRequest request,
+            Authentication authentication) {
+        return workflowService.updateQuality(projectId, electricalPartId, request, authentication);
     }
 
     @GetMapping("/manufacturing/components")

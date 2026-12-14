@@ -17,6 +17,8 @@ import com.nextfirst.plm.assembly.entity.AssemblyStatus;
 import com.nextfirst.plm.auth.service.AuthAuditService;
 import com.nextfirst.plm.electrical.dto.ElectricalAssemblyComponentResponse;
 import com.nextfirst.plm.electrical.dto.ElectricalProcurementComponentResponse;
+import com.nextfirst.plm.electrical.dto.ElectricalQualityUpdateRequest;
+import com.nextfirst.plm.electrical.dto.ElectricalReceiptUpdateRequest;
 import com.nextfirst.plm.electrical.dto.ElectricalStockComponentResponse;
 import com.nextfirst.plm.electrical.entity.ElectricalAssembly;
 import com.nextfirst.plm.electrical.entity.ElectricalAssemblyWorkflow;
@@ -39,6 +41,7 @@ import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
+import com.nextfirst.plm.sourcing.service.ProcurementPriceCalculator;
 import com.nextfirst.plm.sourcing.service.ProcurementWorkflowValidator;
 import com.nextfirst.plm.sourcing.service.SupplierSelectionResolver;
 import com.nextfirst.plm.supplier.entity.SupplierServiceType;
@@ -89,6 +92,80 @@ public class ElectricalWorkflowService {
         return updateProcurementComponent(
                 projectId, electricalPartId, request, ElectricalModeOfPurchase.PURCHASE,
                 SupplierServiceType.PURCHASE, "ELECTRICAL_PURCHASE_WORKFLOW");
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_RECEIVING_READ', 'ELECTRICAL_RECEIVING')")
+    public List<ElectricalProcurementComponentResponse> receivingComponents(
+            @P("projectId") Long projectId, Authentication authentication) {
+        requireProject(projectId);
+        return List.of(
+                receivingComponents(projectId, ElectricalModeOfPurchase.PURCHASE),
+                receivingComponents(projectId, ElectricalModeOfPurchase.MANUFACTURE))
+                .stream().flatMap(List::stream).toList();
+    }
+
+    @Transactional
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_RECEIVING_UPDATE', 'ELECTRICAL_RECEIVING')")
+    public ElectricalProcurementComponentResponse updateReceipt(
+            @P("projectId") Long projectId,
+            Long electricalPartId,
+            ElectricalReceiptUpdateRequest request,
+            Authentication authentication) {
+        ElectricalPart part = requireReadyProcurementPart(projectId, electricalPartId);
+        ElectricalProcurementWorkflow workflow = procurementRepository
+                .findByElectricalPartIdAndWorkflowType(electricalPartId, part.getModeOfPurchase())
+                .orElseThrow(() -> new IllegalArgumentException("The purchase order must be released before receiving."));
+        if (workflow.getPurchaseOrderStatus() != PurchaseOrderStatus.RELEASED) {
+            throw new IllegalArgumentException("The purchase order must be released before receiving.");
+        }
+        if (workflow.getPartReceivedStatus() != request.partReceivedStatus()) {
+            workflow.setPartReceivingDate(request.partReceivedStatus() == PartReceivedStatus.NOT_RECEIVED
+                    ? null : LocalDate.now());
+        }
+        workflow.setPartReceivedStatus(request.partReceivedStatus());
+        if (request.partReceivedStatus() != PartReceivedStatus.RECEIVED) {
+            workflow.setQualityStatus(QualityStatus.PENDING);
+        }
+        workflow = procurementRepository.save(workflow);
+        auditService.record("ELECTRICAL_RECEIPT_UPDATED",
+                "ELECTRICAL_PROCUREMENT_WORKFLOW", workflow.getId(), part.getPartNumber());
+        return procurementResponse(part, workflow);
+    }
+
+    @Transactional(readOnly = true)
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_QUALITY_READ', 'ELECTRICAL_QUALITY')")
+    public List<ElectricalProcurementComponentResponse> qualityComponents(
+            @P("projectId") Long projectId, Authentication authentication) {
+        requireProject(projectId);
+        return List.of(
+                qualityComponents(projectId, ElectricalModeOfPurchase.PURCHASE),
+                qualityComponents(projectId, ElectricalModeOfPurchase.MANUFACTURE))
+                .stream().flatMap(List::stream).toList();
+    }
+
+    @Transactional
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_QUALITY_UPDATE', 'ELECTRICAL_QUALITY')")
+    public ElectricalProcurementComponentResponse updateQuality(
+            @P("projectId") Long projectId,
+            Long electricalPartId,
+            ElectricalQualityUpdateRequest request,
+            Authentication authentication) {
+        ElectricalPart part = requireReadyProcurementPart(projectId, electricalPartId);
+        ElectricalProcurementWorkflow workflow = procurementRepository
+                .findByElectricalPartIdAndWorkflowType(electricalPartId, part.getModeOfPurchase())
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "The PO must be released and the part fully received before quality inspection."));
+        if (workflow.getPurchaseOrderStatus() != PurchaseOrderStatus.RELEASED
+                || workflow.getPartReceivedStatus() != PartReceivedStatus.RECEIVED) {
+            throw new IllegalArgumentException(
+                    "The PO must be released and the part fully received before quality inspection.");
+        }
+        workflow.setQualityStatus(request.qualityStatus());
+        workflow = procurementRepository.save(workflow);
+        auditService.record("ELECTRICAL_QUALITY_UPDATED",
+                "ELECTRICAL_PROCUREMENT_WORKFLOW", workflow.getId(), part.getPartNumber());
+        return procurementResponse(part, workflow);
     }
 
     @Transactional(readOnly = true)
@@ -158,8 +235,15 @@ public class ElectricalWorkflowService {
         Map<Long, ElectricalAssemblyWorkflow> assemblyWorkflows = assemblyWorkflowRepository
                 .findByElectricalPartIdIn(partIds(parts)).stream()
                 .collect(Collectors.toMap(workflow -> workflow.getElectricalPart().getId(), Function.identity()));
+        Map<Long, ElectricalProcurementWorkflow> procurementWorkflows = List.of(
+                        ElectricalModeOfPurchase.PURCHASE, ElectricalModeOfPurchase.MANUFACTURE).stream()
+                .flatMap(mode -> procurementRepository
+                        .findByElectricalPartIdInAndWorkflowType(partIds(parts), mode).stream())
+                .collect(Collectors.toMap(
+                        workflow -> workflow.getElectricalPart().getId(), Function.identity()));
         return parts.stream()
-                .map(part -> assemblyResponse(part, assemblyWorkflows.get(part.getId())))
+                .map(part -> assemblyResponse(
+                        part, assemblyWorkflows.get(part.getId()), procurementWorkflows.get(part.getId())))
                 .toList();
     }
 
@@ -216,6 +300,25 @@ public class ElectricalWorkflowService {
             Long projectId, ElectricalModeOfPurchase mode) {
         requireProject(projectId);
         List<ElectricalPart> parts = partRepository.findReadyForMode(projectId, mode, READY_STATUS);
+        return procurementComponents(parts, mode);
+    }
+
+    private List<ElectricalProcurementComponentResponse> receivingComponents(
+            Long projectId, ElectricalModeOfPurchase mode) {
+        List<ElectricalPart> parts = partRepository.findReadyForReceiving(
+                projectId, mode, READY_STATUS, PurchaseOrderStatus.RELEASED);
+        return procurementComponents(parts, mode);
+    }
+
+    private List<ElectricalProcurementComponentResponse> qualityComponents(
+            Long projectId, ElectricalModeOfPurchase mode) {
+        List<ElectricalPart> parts = partRepository.findReadyForQuality(
+                projectId, mode, READY_STATUS, PurchaseOrderStatus.RELEASED, PartReceivedStatus.RECEIVED);
+        return procurementComponents(parts, mode);
+    }
+
+    private List<ElectricalProcurementComponentResponse> procurementComponents(
+            List<ElectricalPart> parts, ElectricalModeOfPurchase mode) {
         Map<Long, ElectricalProcurementWorkflow> workflows = parts.isEmpty()
                 ? Map.of()
                 : procurementRepository.findByElectricalPartIdInAndWorkflowType(partIds(parts), mode).stream()
@@ -238,23 +341,25 @@ public class ElectricalWorkflowService {
         ElectricalProcurementWorkflow workflow = procurementRepository
                 .findByElectricalPartIdAndWorkflowType(electricalPartId, mode)
                 .orElseGet(ElectricalProcurementWorkflow::new);
+        if (request.purchaseOrderStatus() == PurchaseOrderStatus.RELEASED) {
+            ProcurementWorkflowValidator.validateReleaseDetails(request);
+        }
         boolean created = workflow.getId() == null;
         workflow.setElectricalPart(part);
         workflow.setWorkflowType(mode);
         workflow.setSupplier(supplierSelectionResolver.resolve(
                 request.supplierId(), request.supplierName(), supplierType));
         workflow.setQuotationStatus(request.quotationStatus());
+        workflow.setQuotationNumber(request.quotationNumber());
         workflow.setQuotationRequestedDate(request.quotationRequestedDate());
         workflow.setQuotationReceivedDate(request.quotationReceivedDate());
         workflow.setQuotationPrice(request.quotationPrice());
         workflow.setNegotiationPrice(request.negotiationPrice());
-        workflow.setFinalPrice(request.finalPrice());
+        workflow.setFinalPrice(ProcurementPriceCalculator.calculateFinalPrice(
+                request.negotiationPrice(), part.getQuantity()));
         workflow.setPurchaseOrderStatus(request.purchaseOrderStatus());
         workflow.setPurchaseOrderReleasedDate(request.purchaseOrderReleasedDate());
         workflow.setLeadTimeDays(request.leadTimeDays());
-        workflow.setPartReceivingDate(request.partReceivingDate());
-        workflow.setPartReceivedStatus(request.partReceivedStatus());
-        workflow.setQualityStatus(request.qualityStatus());
         workflow = procurementRepository.save(workflow);
         auditService.record(created ? auditPrefix + "_CREATED" : auditPrefix + "_UPDATED",
                 "ELECTRICAL_PROCUREMENT_WORKFLOW", workflow.getId(), part.getPartNumber());
@@ -272,6 +377,8 @@ public class ElectricalWorkflowService {
                 workflow == null ? null : workflow.getId(),
                 part.getPartNumber(),
                 part.getPartName(),
+                part.getMake(),
+                part.getModeOfPurchase(),
                 workflow == null || workflow.getSupplier() == null ? null : workflow.getSupplier().getId(),
                 workflow == null || workflow.getSupplier() == null ? null : workflow.getSupplier().getName(),
                 part.getQuantity(),
@@ -282,6 +389,7 @@ public class ElectricalWorkflowService {
                 part.getDescription(),
                 part.getFilePath(),
                 workflow == null ? null : workflow.getQuotationStatus(),
+                workflow == null ? null : workflow.getQuotationNumber(),
                 workflow == null ? null : workflow.getQuotationRequestedDate(),
                 workflow == null ? null : workflow.getQuotationReceivedDate(),
                 workflow == null ? null : workflow.getQuotationPrice(),
@@ -317,6 +425,17 @@ public class ElectricalWorkflowService {
 
     private ElectricalAssemblyComponentResponse assemblyResponse(
             ElectricalPart part, ElectricalAssemblyWorkflow workflow) {
+        ElectricalProcurementWorkflow procurementWorkflow = part.getModeOfPurchase() == ElectricalModeOfPurchase.STOCK
+                ? null
+                : procurementRepository.findByElectricalPartIdAndWorkflowType(part.getId(), part.getModeOfPurchase())
+                        .orElse(null);
+        return assemblyResponse(part, workflow, procurementWorkflow);
+    }
+
+    private ElectricalAssemblyComponentResponse assemblyResponse(
+            ElectricalPart part,
+            ElectricalAssemblyWorkflow workflow,
+            ElectricalProcurementWorkflow procurementWorkflow) {
         ElectricalAssembly assembly = part.getAssembly();
         ElectricalAssembly mainAssembly = assembly.getParentAssembly() == null
                 ? assembly : assembly.getParentAssembly();
@@ -334,6 +453,7 @@ public class ElectricalWorkflowService {
                 part.getFilePath(),
                 part.getQuantity(),
                 part.getModeOfPurchase(),
+                procurementWorkflow == null ? null : procurementWorkflow.getPartReceivingDate(),
                 workflow == null ? null : workflow.getAssemblyStartDate(),
                 workflow == null ? null : workflow.getAssemblyCompleteDate(),
                 workflow == null ? AssemblyStatus.NOT_STARTED : workflow.getAssemblyStatus());
@@ -351,6 +471,18 @@ public class ElectricalWorkflowService {
         return part;
     }
 
+    private ElectricalPart requireReadyProcurementPart(Long projectId, Long electricalPartId) {
+        requireProject(projectId);
+        ElectricalPart part = partRepository.findByIdAndAssemblyProjectId(electricalPartId, projectId)
+                .orElseThrow(() -> new ElectricalResourceNotFoundException("Electrical part", electricalPartId));
+        if ((part.getModeOfPurchase() != ElectricalModeOfPurchase.PURCHASE
+                && part.getModeOfPurchase() != ElectricalModeOfPurchase.MANUFACTURE)
+                || part.getPartStatus() != READY_STATUS) {
+            throw new IllegalArgumentException("Only electrical purchase and manufacturing parts ready for workflow can be updated.");
+        }
+        return part;
+    }
+
     private ElectricalPart requireAssemblyEligiblePart(Long projectId, Long electricalPartId) {
         requireProject(projectId);
         return partRepository.findReadyForAssembly(
@@ -359,6 +491,7 @@ public class ElectricalWorkflowService {
                         READY_STATUS,
                         ElectricalModeOfPurchase.PURCHASE,
                         PartReceivedStatus.RECEIVED,
+                        QualityStatus.OK,
                         ElectricalModeOfPurchase.MANUFACTURE,
                         ElectricalModeOfPurchase.STOCK,
                         AvailabilityStatus.AVAILABLE)
@@ -372,6 +505,7 @@ public class ElectricalWorkflowService {
                 READY_STATUS,
                 ElectricalModeOfPurchase.PURCHASE,
                 PartReceivedStatus.RECEIVED,
+                QualityStatus.OK,
                 ElectricalModeOfPurchase.MANUFACTURE,
                 ElectricalModeOfPurchase.STOCK,
                 AvailabilityStatus.AVAILABLE);

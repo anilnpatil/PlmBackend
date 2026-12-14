@@ -157,6 +157,39 @@ class AuthorizationServiceTest {
     }
 
     @Test
+    void electricalReceivingAndQualityPermissionsAreIsolatedByArea() {
+        AuthRole store = roleWithPermission("STORE", "ELECTRICAL_RECEIVING_READ");
+        store.getPermissions().add(new AuthPermission("ELECTRICAL_RECEIVING_UPDATE", "Receiving update", ""));
+        ProjectAssignment receivingAssignment = new ProjectAssignment();
+        receivingAssignment.setUser(user);
+        receivingAssignment.getRoles().add(store);
+        addAreaGrant(receivingAssignment, "ELECTRICAL_RECEIVING", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findByProjectIdAndUserId(67L, 14L)).thenReturn(Optional.of(receivingAssignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 67L, "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 67L, "ELECTRICAL_RECEIVING_UPDATE", "ELECTRICAL_RECEIVING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 67L, "ELECTRICAL_QUALITY_UPDATE", "ELECTRICAL_QUALITY"));
+
+        AuthRole quality = roleWithPermission("QUALITY", "ELECTRICAL_QUALITY_READ");
+        quality.getPermissions().add(new AuthPermission("ELECTRICAL_QUALITY_UPDATE", "Quality update", ""));
+        ProjectAssignment qualityAssignment = new ProjectAssignment();
+        qualityAssignment.setUser(user);
+        qualityAssignment.getRoles().add(quality);
+        addAreaGrant(qualityAssignment, "ELECTRICAL_QUALITY", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findByProjectIdAndUserId(68L, 14L)).thenReturn(Optional.of(qualityAssignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 68L, "ELECTRICAL_QUALITY_READ", "ELECTRICAL_QUALITY"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 68L, "ELECTRICAL_QUALITY_UPDATE", "ELECTRICAL_QUALITY"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 68L, "ELECTRICAL_RECEIVING_UPDATE", "ELECTRICAL_RECEIVING"));
+    }
+
+    @Test
     void areaAssignmentMakesProjectVisibleToScopedProjectSearch() {
         when(assignmentRepository.countByUserIdWithAreaAccess(14L)).thenReturn(1L);
 

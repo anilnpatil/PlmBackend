@@ -22,20 +22,28 @@ import com.nextfirst.plm.project.exception.ProjectNotFoundException;
 import com.nextfirst.plm.project.repository.ProjectRepository;
 import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
+import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
+import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
 
 @Service
 public class AssemblyComponentsService {
     private final AssemblyComponentWorkflowRepository workflowRepository;
     private final ProjectRepository projectRepository;
     private final AuthAuditService auditService;
+    private final PurchaseComponentWorkflowRepository purchaseWorkflowRepository;
+    private final ManufacturingComponentWorkflowRepository manufacturingWorkflowRepository;
 
     public AssemblyComponentsService(
             AssemblyComponentWorkflowRepository workflowRepository,
             ProjectRepository projectRepository,
-            AuthAuditService auditService) {
+            AuthAuditService auditService,
+            PurchaseComponentWorkflowRepository purchaseWorkflowRepository,
+            ManufacturingComponentWorkflowRepository manufacturingWorkflowRepository) {
         this.workflowRepository = workflowRepository;
         this.projectRepository = projectRepository;
         this.auditService = auditService;
+        this.purchaseWorkflowRepository = purchaseWorkflowRepository;
+        this.manufacturingWorkflowRepository = manufacturingWorkflowRepository;
     }
 
     @Transactional(readOnly = true)
@@ -126,9 +134,24 @@ public class AssemblyComponentsService {
                 part.getFilePath(),
                 part.getQuantity(),
                 part.getModeOfPurchase(),
+                partReceivingDate(part),
                 workflow.getAssemblyStartDate(),
                 workflow.getAssemblyCompleteDate(),
                 workflow.getAssemblyStatus());
+    }
+
+    private LocalDate partReceivingDate(DesignParts part) {
+        if (part.getModeOfPurchase() == ModeOfPurchase.MANUFACTURE) {
+            return manufacturingWorkflowRepository.findByDesignPartId(part.getId())
+                    .map(workflow -> workflow.getPartReceivingDate())
+                    .orElse(null);
+        }
+        if (part.getModeOfPurchase() == ModeOfPurchase.PURCHASE || part.getModeOfPurchase() == null) {
+            return purchaseWorkflowRepository.findByDesignPartId(part.getId())
+                    .map(workflow -> workflow.getPartReceivingDate())
+                    .orElse(null);
+        }
+        return null;
     }
 
     private DesignParts eligiblePart(Long projectId, Long designPartId) {

@@ -19,6 +19,7 @@ public record ElectricalAssemblyComponentResponse(
         String filePath,
         BigDecimal quantity,
         ElectricalModeOfPurchase modeOfPurchase,
+        LocalDate partReceivingDate,
         LocalDate assemblyStartDate,
         LocalDate assemblyCompleteDate,
         AssemblyStatus assemblyStatus) {

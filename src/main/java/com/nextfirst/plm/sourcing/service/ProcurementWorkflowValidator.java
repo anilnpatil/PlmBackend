@@ -1,9 +1,7 @@
 package com.nextfirst.plm.sourcing.service;
 
 import com.nextfirst.plm.sourcing.dto.ProcurementWorkflowRequest;
-import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
-import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
 
 public final class ProcurementWorkflowValidator {
@@ -28,13 +26,22 @@ public final class ProcurementWorkflowValidator {
                 && request.purchaseOrderReleasedDate() == null) {
             throw new IllegalArgumentException("A purchase order release date is required when the PO is released");
         }
-        if (request.partReceivedStatus() != PartReceivedStatus.NOT_RECEIVED
-                && request.partReceivingDate() == null) {
-            throw new IllegalArgumentException("A part receiving date is required once parts are received");
+        if (request.purchaseOrderStatus() == PurchaseOrderStatus.RELEASED
+                && request.quotationStatus() != QuotationStatus.RECEIVED) {
+            throw new IllegalArgumentException(
+                    "A supplier quotation must be received before the purchase order can be released");
         }
-        if (request.qualityStatus() != QualityStatus.PENDING
-                && request.partReceivedStatus() == PartReceivedStatus.NOT_RECEIVED) {
-            throw new IllegalArgumentException("Quality can only be recorded after parts are received");
+    }
+
+    public static void validateReleaseDetails(ProcurementWorkflowRequest request) {
+        if (request.quotationNumber() == null || request.quotationNumber().isBlank()) {
+            throw new IllegalArgumentException("A quotation number is required before the PO can be released");
+        }
+        if (request.quotationPrice() == null) {
+            throw new IllegalArgumentException("A quotation unit price is required before the PO can be released");
+        }
+        if (request.negotiationPrice() == null) {
+            throw new IllegalArgumentException("A negotiation unit price is required before the PO can be released");
         }
     }
 }

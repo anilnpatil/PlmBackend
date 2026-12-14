@@ -3,14 +3,13 @@ package com.nextfirst.plm.sourcing.service;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
 
 import com.nextfirst.plm.sourcing.dto.ProcurementWorkflowRequest;
-import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
-import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
 
 class ProcurementWorkflowValidatorTest {
@@ -18,43 +17,69 @@ class ProcurementWorkflowValidatorTest {
     void requiresDatesForRequestedAndReceivedQuotations() {
         ProcurementWorkflowRequest request = request(
                 QuotationStatus.REQUESTED, null, null,
-                PurchaseOrderStatus.NOT_RELEASED, null,
-                PartReceivedStatus.NOT_RECEIVED, null, QualityStatus.PENDING);
+                PurchaseOrderStatus.NOT_RELEASED, null);
 
         assertThrows(IllegalArgumentException.class, () -> ProcurementWorkflowValidator.validate(request));
     }
 
     @Test
-    void requiresReleaseAndReceivingDatesWhenTheirStatusesAdvance() {
+    void requiresReleaseDateWhenPoIsReleased() {
         ProcurementWorkflowRequest missingReleaseDate = request(
                 QuotationStatus.NOT_REQUESTED, null, null,
-                PurchaseOrderStatus.RELEASED, null,
-                PartReceivedStatus.NOT_RECEIVED, null, QualityStatus.PENDING);
-        ProcurementWorkflowRequest missingReceivingDate = request(
-                QuotationStatus.NOT_REQUESTED, null, null,
-                PurchaseOrderStatus.NOT_RELEASED, null,
-                PartReceivedStatus.RECEIVED, null, QualityStatus.OK);
+                PurchaseOrderStatus.RELEASED, null);
 
         assertThrows(IllegalArgumentException.class,
                 () -> ProcurementWorkflowValidator.validate(missingReleaseDate));
-        assertThrows(IllegalArgumentException.class,
-                () -> ProcurementWorkflowValidator.validate(missingReceivingDate));
+        assertDoesNotThrow(() -> ProcurementWorkflowValidator.validate(request(
+                QuotationStatus.RECEIVED, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 3),
+                PurchaseOrderStatus.RELEASED, LocalDate.of(2026, 10, 5))));
     }
 
     @Test
-    void rejectsQualityBeforeReceiptAndAcceptsACompletedWorkflow() {
-        ProcurementWorkflowRequest qualityBeforeReceipt = request(
-                QuotationStatus.NOT_REQUESTED, null, null,
-                PurchaseOrderStatus.NOT_RELEASED, null,
-                PartReceivedStatus.NOT_RECEIVED, null, QualityStatus.REWORK);
-        ProcurementWorkflowRequest completed = request(
-                QuotationStatus.RECEIVED, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 3),
-                PurchaseOrderStatus.RELEASED, LocalDate.of(2026, 10, 5),
-                PartReceivedStatus.RECEIVED, LocalDate.of(2026, 10, 12), QualityStatus.OK);
+    void requiresAReceivedQuotationBeforePoRelease() {
+        ProcurementWorkflowRequest quotationNotReceived = request(
+                QuotationStatus.REQUESTED, LocalDate.of(2026, 10, 1), null,
+                PurchaseOrderStatus.RELEASED, LocalDate.of(2026, 10, 5));
 
         assertThrows(IllegalArgumentException.class,
-                () -> ProcurementWorkflowValidator.validate(qualityBeforeReceipt));
-        assertDoesNotThrow(() -> ProcurementWorkflowValidator.validate(completed));
+                () -> ProcurementWorkflowValidator.validate(quotationNotReceived));
+    }
+
+    @Test
+    void requiresQuotationNumberAndUnitPricesBeforePurchasePoRelease() {
+        ProcurementWorkflowRequest missingQuotationNumber = releaseRequest(
+                " ", new BigDecimal("10.00"), new BigDecimal("9.00"));
+        ProcurementWorkflowRequest missingQuotationUnitPrice = releaseRequest(
+                "Q-101", null, new BigDecimal("9.00"));
+        ProcurementWorkflowRequest missingNegotiationUnitPrice = releaseRequest(
+                "Q-101", new BigDecimal("10.00"), null);
+        ProcurementWorkflowRequest complete = releaseRequest(
+                "Q-101", new BigDecimal("10.00"), new BigDecimal("9.00"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> ProcurementWorkflowValidator.validateReleaseDetails(missingQuotationNumber));
+        assertThrows(IllegalArgumentException.class,
+                () -> ProcurementWorkflowValidator.validateReleaseDetails(missingQuotationUnitPrice));
+        assertThrows(IllegalArgumentException.class,
+                () -> ProcurementWorkflowValidator.validateReleaseDetails(missingNegotiationUnitPrice));
+        assertDoesNotThrow(() -> ProcurementWorkflowValidator.validateReleaseDetails(complete));
+    }
+
+    private ProcurementWorkflowRequest releaseRequest(
+            String quotationNumber, BigDecimal quotationPrice, BigDecimal negotiationPrice) {
+        return new ProcurementWorkflowRequest(
+                null,
+                null,
+                QuotationStatus.RECEIVED,
+                quotationNumber,
+                LocalDate.of(2026, 10, 1),
+                LocalDate.of(2026, 10, 3),
+                quotationPrice,
+                negotiationPrice,
+                null,
+                PurchaseOrderStatus.RELEASED,
+                LocalDate.of(2026, 10, 5),
+                null);
     }
 
     private ProcurementWorkflowRequest request(
@@ -62,14 +87,12 @@ class ProcurementWorkflowValidatorTest {
             LocalDate quotationRequestedDate,
             LocalDate quotationReceivedDate,
             PurchaseOrderStatus purchaseOrderStatus,
-            LocalDate purchaseOrderReleasedDate,
-            PartReceivedStatus partReceivedStatus,
-            LocalDate partReceivingDate,
-            QualityStatus qualityStatus) {
+            LocalDate purchaseOrderReleasedDate) {
         return new ProcurementWorkflowRequest(
                 null,
                 null,
                 quotationStatus,
+                null,
                 quotationRequestedDate,
                 quotationReceivedDate,
                 null,
@@ -77,9 +100,6 @@ class ProcurementWorkflowValidatorTest {
                 null,
                 purchaseOrderStatus,
                 purchaseOrderReleasedDate,
-                null,
-                partReceivingDate,
-                partReceivedStatus,
-                qualityStatus);
+                null);
     }
 }

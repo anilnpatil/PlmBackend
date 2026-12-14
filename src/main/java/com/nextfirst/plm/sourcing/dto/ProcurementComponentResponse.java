@@ -7,12 +7,15 @@ import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
+import com.nextfirst.plm.design.entity.ModeOfPurchase;
 
 public record ProcurementComponentResponse(
         Long designPartId,
         Long workflowId,
         String partNumber,
         String partName,
+        String make,
+        ModeOfPurchase modeOfPurchase,
         Long supplierId,
         String supplierName,
         BigDecimal quantity,
@@ -23,6 +26,7 @@ public record ProcurementComponentResponse(
         String description,
         String filePath,
         QuotationStatus quotationStatus,
+        String quotationNumber,
         LocalDate quotationRequestedDate,
         LocalDate quotationReceivedDate,
         BigDecimal quotationPrice,

@@ -3,6 +3,7 @@ package com.nextfirst.plm.electrical.dto;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+import com.nextfirst.plm.electrical.entity.ElectricalModeOfPurchase;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QualityStatus;
@@ -13,6 +14,8 @@ public record ElectricalProcurementComponentResponse(
         Long workflowId,
         String partNumber,
         String partName,
+        String make,
+        ElectricalModeOfPurchase modeOfPurchase,
         Long supplierId,
         String supplierName,
         BigDecimal quantity,
@@ -23,6 +26,7 @@ public record ElectricalProcurementComponentResponse(
         String description,
         String filePath,
         QuotationStatus quotationStatus,
+        String quotationNumber,
         LocalDate quotationRequestedDate,
         LocalDate quotationReceivedDate,
         BigDecimal quotationPrice,

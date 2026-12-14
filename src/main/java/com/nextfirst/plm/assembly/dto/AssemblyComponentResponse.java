@@ -19,6 +19,7 @@ public record AssemblyComponentResponse(
         String filePath,
         BigDecimal quantity,
         ModeOfPurchase modeOfPurchase,
+        LocalDate partReceivingDate,
         LocalDate assemblyStartDate,
         LocalDate assemblyCompleteDate,
         AssemblyStatus assemblyStatus) {

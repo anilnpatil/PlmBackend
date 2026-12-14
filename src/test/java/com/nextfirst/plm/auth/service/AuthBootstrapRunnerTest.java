@@ -42,6 +42,10 @@ class AuthBootstrapRunnerTest {
         legacyDesigner.setCode("DESIGNER");
         legacyDesigner.getPermissions().add(new AuthPermission("DESIGN_UPDATE", "Design update", ""));
         roles.put("DESIGNER", legacyDesigner);
+        AuthRole storeRole = new AuthRole();
+        storeRole.setCode("STORE");
+        storeRole.getPermissions().add(new AuthPermission("PROJECT_READ", "Project read", ""));
+        roles.put("STORE", storeRole);
         when(roleRepository.findByCodeIgnoreCase(anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(
                         roles.get(invocation.<String>getArgument(0).toUpperCase())));
@@ -80,6 +84,9 @@ class AuthBootstrapRunnerTest {
         assertFalse(roles.containsKey("DESIGNER"));
         assertTrue(roles.containsKey("MECHANICAL_DESIGNER"));
         assertTrue(roles.containsKey("ELECTRICAL_DESIGNER"));
+        assertTrue(roles.containsKey("QUALITY"));
+        assertTrue(permissionCodes(roles.get("STORE")).containsAll(Set.of(
+                "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE")));
         assertEquals("Mechanical Designer", roles.get("MECHANICAL_DESIGNER").getName());
         assertEquals("Electrical Designer", roles.get("ELECTRICAL_DESIGNER").getName());
 
@@ -89,9 +96,15 @@ class AuthBootstrapRunnerTest {
         assertFalse(mechanicalPermissions.contains("ELECTRICAL_UPDATE"));
         assertTrue(electricalPermissions.containsAll(Set.of("ELECTRICAL_READ", "ELECTRICAL_UPDATE")));
         assertFalse(electricalPermissions.contains("DESIGN_UPDATE"));
+        assertTrue(permissionCodes(roles.get("STORE")).containsAll(Set.of(
+                "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE")));
+        assertTrue(permissionCodes(roles.get("QUALITY")).containsAll(Set.of(
+                "ELECTRICAL_QUALITY_READ", "ELECTRICAL_QUALITY_UPDATE")));
         assertEquals(Set.of(
                 "ELECTRICAL_DESIGN",
                 "ELECTRICAL_PURCHASE",
+                "ELECTRICAL_RECEIVING",
+                "ELECTRICAL_QUALITY",
                 "ELECTRICAL_MANUFACTURING",
                 "ELECTRICAL_STOCK",
                 "ELECTRICAL_ASSEMBLY"),

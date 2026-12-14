@@ -22,6 +22,7 @@ import com.nextfirst.plm.project.repository.ProjectRepository;
 import com.nextfirst.plm.sourcing.dto.ProcurementComponentResponse;
 import com.nextfirst.plm.sourcing.dto.ProcurementWorkflowRequest;
 import com.nextfirst.plm.sourcing.entity.PurchaseComponentWorkflow;
+import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
 import com.nextfirst.plm.supplier.entity.SupplierServiceType;
 
@@ -72,22 +73,24 @@ public class PurchaseComponentsService {
         DesignParts part = requireEligiblePart(projectId, designPartId);
         PurchaseComponentWorkflow workflow = workflowRepository.findByDesignPartId(designPartId)
                 .orElseGet(PurchaseComponentWorkflow::new);
+        if (request.purchaseOrderStatus() == PurchaseOrderStatus.RELEASED) {
+            ProcurementWorkflowValidator.validateReleaseDetails(request);
+        }
         boolean created = workflow.getId() == null;
         workflow.setDesignPart(part);
         workflow.setSupplier(supplierSelectionResolver.resolve(
                 request.supplierId(), request.supplierName(), SupplierServiceType.PURCHASE));
         workflow.setQuotationStatus(request.quotationStatus());
+        workflow.setQuotationNumber(request.quotationNumber());
         workflow.setQuotationRequestedDate(request.quotationRequestedDate());
         workflow.setQuotationReceivedDate(request.quotationReceivedDate());
         workflow.setQuotationPrice(request.quotationPrice());
         workflow.setNegotiationPrice(request.negotiationPrice());
-        workflow.setFinalPrice(request.finalPrice());
+        workflow.setFinalPrice(ProcurementPriceCalculator.calculateFinalPrice(
+                request.negotiationPrice(), part.getQuantity()));
         workflow.setPurchaseOrderStatus(request.purchaseOrderStatus());
         workflow.setPurchaseOrderReleasedDate(request.purchaseOrderReleasedDate());
         workflow.setLeadTimeDays(request.leadTimeDays());
-        workflow.setPartReceivingDate(request.partReceivingDate());
-        workflow.setPartReceivedStatus(request.partReceivedStatus());
-        workflow.setQualityStatus(request.qualityStatus());
         workflow = workflowRepository.save(workflow);
         auditService.record(created ? "PURCHASE_WORKFLOW_CREATED" : "PURCHASE_WORKFLOW_UPDATED",
                 "PURCHASE_COMPONENT_WORKFLOW", workflow.getId(), part.getPartNumber());

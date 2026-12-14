@@ -50,6 +50,9 @@ public class ElectricalProcurementWorkflow {
     @Column(name = "quotation_status", nullable = false, length = 20)
     private QuotationStatus quotationStatus = QuotationStatus.NOT_REQUESTED;
 
+    @Column(name = "quotation_number", length = 100)
+    private String quotationNumber;
+
     private LocalDate quotationRequestedDate;
     private LocalDate quotationReceivedDate;
 
@@ -90,6 +93,11 @@ public class ElectricalProcurementWorkflow {
     public void setSupplier(Supplier supplier) { this.supplier = supplier; }
     public QuotationStatus getQuotationStatus() { return quotationStatus; }
     public void setQuotationStatus(QuotationStatus quotationStatus) { this.quotationStatus = quotationStatus; }
+    public String getQuotationNumber() { return quotationNumber; }
+    public void setQuotationNumber(String quotationNumber) {
+        this.quotationNumber = quotationNumber == null || quotationNumber.isBlank()
+                ? null : quotationNumber.trim();
+    }
     public LocalDate getQuotationRequestedDate() { return quotationRequestedDate; }
     public void setQuotationRequestedDate(LocalDate quotationRequestedDate) { this.quotationRequestedDate = quotationRequestedDate; }
     public LocalDate getQuotationReceivedDate() { return quotationReceivedDate; }

@@ -34,6 +34,7 @@ public interface AssemblyComponentWorkflowRepository
                 part.filePath,
                 part.quantity,
                 part.modeOfPurchase,
+                coalesce(purchaseWorkflow.partReceivingDate, manufacturingWorkflow.partReceivingDate),
                 workflow.assemblyStartDate,
                 workflow.assemblyCompleteDate,
                 workflow.assemblyStatus)
@@ -41,6 +42,9 @@ public interface AssemblyComponentWorkflowRepository
             join part.mainAssembly main
             left join part.subAssembly sub
             left join AssemblyComponentWorkflow workflow on workflow.designPart = part
+            left join PurchaseComponentWorkflow purchaseWorkflow on purchaseWorkflow.designPart = part
+            left join ManufacturingComponentWorkflow manufacturingWorkflow
+                on manufacturingWorkflow.designPart = part
             where main.project.id = :projectId
               and part.partStatus = :readyStatus
               and (
