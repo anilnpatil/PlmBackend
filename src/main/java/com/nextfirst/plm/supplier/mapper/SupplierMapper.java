@@ -25,6 +25,8 @@ public class SupplierMapper {
         supplier.setContactPerson(trimToNull(request.contactPerson()));
         supplier.setEmail(trimToNull(request.email()));
         supplier.setPhone(trimToNull(request.phone()));
+        supplier.setMobile(trimToNull(request.mobile()));
+        supplier.setGstin(trimToNull(request.gstin()));
         supplier.setAddress(trimToNull(request.address()));
         supplier.setDescription(trimToNull(request.description()));
     }
@@ -38,6 +40,8 @@ public class SupplierMapper {
                 supplier.getContactPerson(),
                 supplier.getEmail(),
                 supplier.getPhone(),
+                supplier.getMobile(),
+                supplier.getGstin(),
                 supplier.getAddress(),
                 supplier.getDescription(),
                 supplier.isActive(),

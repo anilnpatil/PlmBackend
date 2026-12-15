@@ -51,7 +51,7 @@ class SupplierServiceTest {
         when(supplierRepository.existsBySupplierNumberIgnoreCase("SUP-001")).thenReturn(true);
         SupplierUpsertRequest request = new SupplierUpsertRequest(
                 " SUP-001 ", "Acme", Set.of(SupplierServiceType.PURCHASE),
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         assertThrows(DuplicateSupplierException.class, () -> supplierService.create(request));
 
@@ -64,9 +64,24 @@ class SupplierServiceTest {
                 new com.nextfirst.plm.supplier.entity.Supplier()));
         SupplierUpsertRequest request = new SupplierUpsertRequest(
                 "SUP-002", "Acme", Set.of(SupplierServiceType.MANUFACTURING),
-                null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         assertThrows(DuplicateSupplierException.class, () -> supplierService.create(request));
         verify(supplierRepository, never()).save(any());
+    }
+
+    @Test
+    void savesAndReturnsMobileAndGstinForPurchaseOrderProfiles() {
+        SupplierUpsertRequest request = new SupplierUpsertRequest(
+                "SUP-003", "Sri Lakshmi Steels", Set.of(SupplierServiceType.PURCHASE),
+                "Sathish", "accounts@example.com", "08012345678", "9448524819",
+                "29ABXFS5805M1Z5", "Peenya Industrial Area, Bangalore", null);
+        when(supplierRepository.findByNormalizedName("Sri Lakshmi Steels")).thenReturn(Optional.empty());
+        when(supplierRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = supplierService.create(request);
+
+        assertEquals("9448524819", response.mobile());
+        assertEquals("29ABXFS5805M1Z5", response.gstin());
     }
 }

@@ -60,7 +60,9 @@ public class SupplierController {
 
     @GetMapping("/{id}")
     @PreAuthorize(
-            "@authorizationService.hasGlobalPermission(authentication, 'SOURCING_SUPPLIER_MANAGE')")
+            "@authorizationService.hasGlobalPermission(authentication, 'SOURCING_SUPPLIER_MANAGE')"
+                    + " or @authorizationService.hasAnyProjectPermission(authentication, 'PURCHASE_COMPONENTS_READ')"
+                    + " or @authorizationService.hasAnyProjectPermission(authentication, 'MANUFACTURING_COMPONENTS_READ')")
     public SupplierResponse get(@PathVariable Long id) {
         return supplierService.get(id);
     }

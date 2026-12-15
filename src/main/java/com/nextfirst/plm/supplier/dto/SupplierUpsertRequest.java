@@ -17,6 +17,8 @@ public record SupplierUpsertRequest(
         @Size(max = 120) String contactPerson,
         @Email @Size(max = 254) String email,
         @Size(max = 40) String phone,
+        @Size(max = 40) String mobile,
+        @Size(max = 30) String gstin,
         @Size(max = 500) String address,
         @Size(max = 2000) String description) {
 }

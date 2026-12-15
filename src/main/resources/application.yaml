@@ -22,6 +22,8 @@ spring:
       ddl-auto: update
 
 plm:
+  documents:
+    storage-root: ${PLM_DOCUMENT_STORAGE_ROOT:${user.home}/.nextfirst/documents}
   auth:
     jwt-secret: ${PLM_JWT_SECRET:}
     token-validity-minutes: 60

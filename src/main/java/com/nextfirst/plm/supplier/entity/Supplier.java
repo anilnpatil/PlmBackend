@@ -59,6 +59,12 @@ public class Supplier {
     @Column(name = "phone", length = 40)
     private String phone;
 
+    @Column(name = "mobile", length = 40)
+    private String mobile;
+
+    @Column(name = "gstin", length = 30)
+    private String gstin;
+
     @Column(name = "address", length = 500)
     private String address;
 
@@ -104,6 +110,10 @@ public class Supplier {
     public void setEmail(String email) { this.email = email; }
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
+    public String getMobile() { return mobile; }
+    public void setMobile(String mobile) { this.mobile = mobile; }
+    public String getGstin() { return gstin; }
+    public void setGstin(String gstin) { this.gstin = gstin; }
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
     public String getDescription() { return description; }

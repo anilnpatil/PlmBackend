@@ -13,6 +13,8 @@ public record SupplierResponse(
         String contactPerson,
         String email,
         String phone,
+        String mobile,
+        String gstin,
         String address,
         String description,
         boolean active,
