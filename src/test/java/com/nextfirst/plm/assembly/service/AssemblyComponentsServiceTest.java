@@ -31,6 +31,7 @@ import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.repository.ProjectRepository;
 import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
+import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseComponentWorkflow;
 import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
@@ -66,6 +67,7 @@ class AssemblyComponentsServiceTest {
                 ModeOfPurchase.MANUFACTURE,
                 ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED,
+                QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
                 AvailabilityStatus.AVAILABLE))
                 .thenReturn(List.of(component));
@@ -83,6 +85,7 @@ class AssemblyComponentsServiceTest {
                 ModeOfPurchase.MANUFACTURE,
                 ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED,
+                QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
                 AvailabilityStatus.AVAILABLE);
     }
@@ -96,7 +99,8 @@ class AssemblyComponentsServiceTest {
                 .thenReturn(Optional.of(procurementWorkflow));
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
-                PartReceivedStatus.RECEIVED, PartStatus.READY_TO_PURCHASE, AvailabilityStatus.AVAILABLE))
+                PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
+                AvailabilityStatus.AVAILABLE))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.empty());
         when(workflowRepository.save(any(AssemblyComponentWorkflow.class)))
@@ -125,7 +129,8 @@ class AssemblyComponentsServiceTest {
         workflow.setAssemblyStatus(AssemblyStatus.IN_PROGRESS);
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
-                PartReceivedStatus.RECEIVED, PartStatus.READY_TO_PURCHASE, AvailabilityStatus.AVAILABLE))
+                PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
+                AvailabilityStatus.AVAILABLE))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.of(workflow));
         when(workflowRepository.save(any(AssemblyComponentWorkflow.class)))
@@ -147,7 +152,8 @@ class AssemblyComponentsServiceTest {
         workflow.setAssemblyStatus(AssemblyStatus.IN_PROGRESS);
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
-                PartReceivedStatus.RECEIVED, PartStatus.READY_TO_PURCHASE, AvailabilityStatus.AVAILABLE))
+                PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
+                AvailabilityStatus.AVAILABLE))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.of(workflow));
 
@@ -161,7 +167,8 @@ class AssemblyComponentsServiceTest {
         DesignParts part = eligiblePart();
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
-                PartReceivedStatus.RECEIVED, PartStatus.READY_TO_PURCHASE, AvailabilityStatus.AVAILABLE))
+                PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
+                AvailabilityStatus.AVAILABLE))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.empty());
 

@@ -1,4 +1,4 @@
-package com.nextfirst.plm.electrical.dto;
+package com.nextfirst.plm.receiving.dto;
 
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 

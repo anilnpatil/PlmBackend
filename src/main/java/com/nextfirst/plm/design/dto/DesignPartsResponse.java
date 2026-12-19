@@ -22,5 +22,14 @@ public record DesignPartsResponse(
         String filePath,
         LocalDate startDate,
         LocalDate completedDate,
-        Instant createdAt) {
+        Instant createdAt,
+        Long version) {
+    public DesignPartsResponse(
+            Long id, Long mainAssemblyId, Long subAssemblyId, String partNumber, String partName,
+            BigDecimal quantity, String description, String make, ModeOfPurchase modeOfPurchase,
+            PartStatus partStatus, String createdBy, String filePath, LocalDate startDate,
+            LocalDate completedDate, Instant createdAt) {
+        this(id, mainAssemblyId, subAssemblyId, partNumber, partName, quantity, description, make,
+                modeOfPurchase, partStatus, createdBy, filePath, startDate, completedDate, createdAt, null);
+    }
 }

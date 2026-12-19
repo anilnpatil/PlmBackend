@@ -166,7 +166,10 @@ public class ElectricalRegisterService {
             Authentication authentication) {
         ElectricalPart part = partRepository.findByIdAndAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new ElectricalResourceNotFoundException("Electrical part", partId));
-        requireAdminForReadyPart(part, authentication);
+        requireMatchingVersion(part, request.version());
+        if (request.modeOfPurchase() != ElectricalModeOfPurchase.STOCK) {
+            requireAdminForReadyPart(part, authentication);
+        }
         ElectricalAssembly assembly = requireAssembly(projectId, request.assemblyId());
         String number = request.partNumber().trim();
         if ((!part.getAssembly().getId().equals(assembly.getId())
@@ -236,7 +239,7 @@ public class ElectricalRegisterService {
                 part.getId(), part.getAssembly().getId(), part.getPartNumber(), part.getPartName(),
                 part.getQuantity(), part.getDescription(), part.getMake(), part.getModeOfPurchase(),
                 part.getPartStatus(), part.getCreatedBy(), part.getFilePath(), part.getStartDate(),
-                part.getCompletedDate(), part.getCreatedAt());
+                part.getCompletedDate(), part.getCreatedAt(), part.getVersion());
     }
 
     private ElectricalAssembly requireAssembly(Long projectId, Long assemblyId) {
@@ -274,20 +277,39 @@ public class ElectricalRegisterService {
                 .anyMatch(part -> part.getPartStatus() == ElectricalPartStatus.READY_TO_PURCHASE);
     }
 
+    private static void requireMatchingVersion(ElectricalPart part, Long requestedVersion) {
+        if (requestedVersion != null && !requestedVersion.equals(part.getVersion())) {
+            throw new jakarta.persistence.OptimisticLockException(
+                    "This electrical part was updated by another user. Reload the page and try again.");
+        }
+    }
+
+    private static ElectricalPartStatus normalizePartStatus(
+            ElectricalModeOfPurchase mode, ElectricalPartStatus status) {
+        if (mode == ElectricalModeOfPurchase.STOCK) {
+            return ElectricalPartStatus.AVAILABLE_IN_STOCK;
+        }
+        return status == ElectricalPartStatus.AVAILABLE_IN_STOCK
+                ? ElectricalPartStatus.NOT_STARTED
+                : status;
+    }
+
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
 
     private void applyPartWorkflowFields(ElectricalPart part, ElectricalPartRequest request) {
         part.setMake(blankToNull(request.make()));
-        part.setModeOfPurchase(request.modeOfPurchase() == null
+        ElectricalModeOfPurchase mode = request.modeOfPurchase() == null
                 ? ElectricalModeOfPurchase.PURCHASE
-                : request.modeOfPurchase());
-        part.setPartStatus(request.partStatus() == null
+                : request.modeOfPurchase();
+        part.setModeOfPurchase(mode);
+        ElectricalPartStatus status = request.partStatus() == null
                 ? ElectricalPartStatus.NOT_STARTED
-                : request.partStatus());
+                : request.partStatus();
+        part.setPartStatus(normalizePartStatus(mode, status));
         part.setFilePath(blankToNull(request.filePath()));
         part.setStartDate(request.startDate() == null ? LocalDate.now() : request.startDate());
-        part.setCompletedDate(request.completedDate());
+        part.setCompletedDate(mode == ElectricalModeOfPurchase.STOCK ? null : request.completedDate());
     }
 }

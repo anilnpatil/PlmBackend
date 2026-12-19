@@ -230,6 +230,61 @@ public class PurchaseOrderService {
         return PurchaseOrderDocumentResponse.from(document);
     }
 
+    @Transactional
+    public PurchaseOrderDocumentResponse refresh(
+            @P("projectId") Long projectId,
+            Long documentId,
+            PurchaseOrderDiscipline discipline,
+            PurchaseOrderFlow workflowType,
+            Authentication authentication) {
+        requirePermission(projectId, discipline, workflowType, true, authentication);
+        PurchaseOrderDocument document = findDocument(projectId, documentId, discipline, workflowType);
+        BigDecimal total = BigDecimal.ZERO;
+        for (PurchaseOrderDocumentLine line : lineRepository.findByPurchaseOrderIdOrderById(documentId)) {
+            BigDecimal quantity;
+            BigDecimal unitPrice;
+            if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
+                DesignParts part = designPartsRepository.findById(line.getComponentId())
+                        .orElseThrow(() -> new IllegalArgumentException("A PO component no longer exists."));
+                quantity = part.getQuantity();
+                if (workflowType == PurchaseOrderFlow.PURCHASE) {
+                    PurchaseComponentWorkflow workflow = purchaseWorkflowRepository
+                            .findByDesignPartId(line.getComponentId())
+                            .orElseThrow(() -> new IllegalArgumentException("A selected component no longer has a purchase workflow."));
+                    unitPrice = workflow.getNegotiationPrice();
+                } else {
+                    ManufacturingComponentWorkflow workflow = manufacturingWorkflowRepository
+                            .findByDesignPartId(line.getComponentId())
+                            .orElseThrow(() -> new IllegalArgumentException("A selected component no longer has a manufacturing workflow."));
+                    unitPrice = workflow.getNegotiationPrice();
+                }
+            } else {
+                ElectricalPart part = electricalPartRepository.findById(line.getComponentId())
+                        .orElseThrow(() -> new IllegalArgumentException("A PO component no longer exists."));
+                ElectricalProcurementWorkflow workflow = electricalWorkflowRepository
+                        .findByElectricalPartIdAndWorkflowType(line.getComponentId(), electricalWorkflowType(workflowType))
+                        .orElseThrow(() -> new IllegalArgumentException("A selected component no longer has a workflow."));
+                quantity = part.getQuantity();
+                unitPrice = workflow.getNegotiationPrice();
+            }
+            if (quantity == null || unitPrice == null) {
+                throw new IllegalArgumentException("Quantity and negotiated unit price are required to update the PO.");
+            }
+            line.setQuantity(quantity);
+            line.setUnitPrice(unitPrice);
+            line.setAmount(quantity.multiply(unitPrice).setScale(2, RoundingMode.HALF_UP));
+            total = total.add(line.getAmount());
+        }
+        document.setTotalAmount(total.setScale(2, RoundingMode.HALF_UP));
+        document = documentRepository.saveAndFlush(document);
+
+        byte[] pdf = pdfGenerator.generate(document);
+        persistPdf(resolveStoredFile(document.getStoragePath()), pdf);
+        auditService.record("PURCHASE_ORDER_UPDATED", "PURCHASE_ORDER_DOCUMENT",
+                document.getId(), document.getPoNumber() + " (" + workflowType + ") by " + authentication.getName());
+        return PurchaseOrderDocumentResponse.from(document);
+    }
+
     private PurchaseOrderDocument createDocument(
             Projects project,
             PurchaseOrderDiscipline discipline,
@@ -485,8 +540,10 @@ public class PurchaseOrderService {
                 area = "MANUFACTURING";
             }
         } else {
-            permission = write ? "ELECTRICAL_UPDATE" : "ELECTRICAL_READ";
-            area = workflowType == PurchaseOrderFlow.PURCHASE ? "ELECTRICAL_PURCHASE" : "ELECTRICAL_MANUFACTURING";
+            permission = workflowType == PurchaseOrderFlow.PURCHASE
+                    ? (write ? "PURCHASE_COMPONENTS_UPDATE" : "PURCHASE_COMPONENTS_READ")
+                    : (write ? "MANUFACTURING_COMPONENTS_UPDATE" : "MANUFACTURING_COMPONENTS_READ");
+            area = workflowType == PurchaseOrderFlow.PURCHASE ? "PURCHASE" : "MANUFACTURING";
         }
         if (!authorizationService.hasProjectPermission(
                 authentication, projectId, permission, area)) {

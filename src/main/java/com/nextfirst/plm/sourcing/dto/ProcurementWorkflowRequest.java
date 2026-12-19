@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Positive;
 
 public record ProcurementWorkflowRequest(
+        @DecimalMin(value = "0.001") BigDecimal quantity,
         @Positive Long supplierId,
         @Deprecated
         @Size(max = 150) String supplierName,
@@ -26,4 +27,23 @@ public record ProcurementWorkflowRequest(
         @NotNull PurchaseOrderStatus purchaseOrderStatus,
         LocalDate purchaseOrderReleasedDate,
         @PositiveOrZero Integer leadTimeDays) {
+
+    public ProcurementWorkflowRequest(
+            Long supplierId,
+            String supplierName,
+            QuotationStatus quotationStatus,
+            String quotationNumber,
+            LocalDate quotationRequestedDate,
+            LocalDate quotationReceivedDate,
+            BigDecimal quotationPrice,
+            BigDecimal negotiationPrice,
+            BigDecimal finalPrice,
+            PurchaseOrderStatus purchaseOrderStatus,
+            LocalDate purchaseOrderReleasedDate,
+            Integer leadTimeDays) {
+        this(null, supplierId, supplierName, quotationStatus, quotationNumber,
+                quotationRequestedDate, quotationReceivedDate, quotationPrice,
+                negotiationPrice, finalPrice, purchaseOrderStatus,
+                purchaseOrderReleasedDate, leadTimeDays);
+    }
 }

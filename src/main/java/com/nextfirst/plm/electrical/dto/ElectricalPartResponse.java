@@ -21,5 +21,14 @@ public record ElectricalPartResponse(
         String filePath,
         LocalDate startDate,
         LocalDate completedDate,
-        Instant createdAt) {
+        Instant createdAt,
+        Long version) {
+    public ElectricalPartResponse(
+            Long id, Long assemblyId, String partNumber, String partName, BigDecimal quantity,
+            String description, String make, ElectricalModeOfPurchase modeOfPurchase,
+            ElectricalPartStatus partStatus, String createdBy, String filePath,
+            LocalDate startDate, LocalDate completedDate, Instant createdAt) {
+        this(id, assemblyId, partNumber, partName, quantity, description, make, modeOfPurchase,
+                partStatus, createdBy, filePath, startDate, completedDate, createdAt, null);
+    }
 }

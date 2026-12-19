@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.nextfirst.plm.auth.entity.ProjectAreaAccess;
 import com.nextfirst.plm.auth.entity.ProjectAssignment;
 
 public interface ProjectAssignmentRepository extends JpaRepository<ProjectAssignment, Long> {
@@ -31,4 +32,13 @@ public interface ProjectAssignmentRepository extends JpaRepository<ProjectAssign
             where assignment.user.id = :userId
             """)
     long countByUserIdWithAreaAccess(@Param("userId") Long userId);
+
+    @Query("""
+            select areaAccess
+            from ProjectAreaAccess areaAccess
+            join areaAccess.assignment assignment
+            join fetch areaAccess.area area
+            where assignment.user.id = :userId
+            """)
+    List<ProjectAreaAccess> findAreaAccessGrantsByUserId(@Param("userId") Long userId);
 }

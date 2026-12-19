@@ -15,6 +15,7 @@ import com.nextfirst.plm.design.entity.ModeOfPurchase;
 import com.nextfirst.plm.design.entity.PartStatus;
 import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
+import com.nextfirst.plm.sourcing.entity.QualityStatus;
 
 public interface AssemblyComponentWorkflowRepository
         extends JpaRepository<AssemblyComponentWorkflow, Long> {
@@ -53,13 +54,15 @@ public interface AssemblyComponentWorkflowRepository
                         select purchaseWorkflow.id
                         from PurchaseComponentWorkflow purchaseWorkflow
                         where purchaseWorkflow.designPart = part
-                          and purchaseWorkflow.partReceivedStatus = :receivedStatus))
+                          and purchaseWorkflow.partReceivedStatus = :receivedStatus
+                          and purchaseWorkflow.qualityStatus = :qualityStatus))
                 or (part.modeOfPurchase = :manufacturingMode
                     and exists (
                         select manufacturingWorkflow.id
                         from ManufacturingComponentWorkflow manufacturingWorkflow
                         where manufacturingWorkflow.designPart = part
-                          and manufacturingWorkflow.partReceivedStatus = :receivedStatus))
+                          and manufacturingWorkflow.partReceivedStatus = :receivedStatus
+                          and manufacturingWorkflow.qualityStatus = :qualityStatus))
                 or (part.modeOfPurchase = :stockMode
                     and (
                         not exists (
@@ -80,6 +83,7 @@ public interface AssemblyComponentWorkflowRepository
             @Param("manufacturingMode") ModeOfPurchase manufacturingMode,
             @Param("stockMode") ModeOfPurchase stockMode,
             @Param("receivedStatus") PartReceivedStatus receivedStatus,
+            @Param("qualityStatus") QualityStatus qualityStatus,
             @Param("readyStatus") PartStatus readyStatus,
             @Param("availabilityStatus") AvailabilityStatus availabilityStatus);
 
@@ -95,13 +99,15 @@ public interface AssemblyComponentWorkflowRepository
                         select purchaseWorkflow.id
                         from PurchaseComponentWorkflow purchaseWorkflow
                         where purchaseWorkflow.designPart = part
-                          and purchaseWorkflow.partReceivedStatus = :receivedStatus))
+                          and purchaseWorkflow.partReceivedStatus = :receivedStatus
+                          and purchaseWorkflow.qualityStatus = :qualityStatus))
                 or (part.modeOfPurchase = :manufacturingMode
                     and exists (
                         select manufacturingWorkflow.id
                         from ManufacturingComponentWorkflow manufacturingWorkflow
                         where manufacturingWorkflow.designPart = part
-                          and manufacturingWorkflow.partReceivedStatus = :receivedStatus))
+                          and manufacturingWorkflow.partReceivedStatus = :receivedStatus
+                          and manufacturingWorkflow.qualityStatus = :qualityStatus))
                 or (part.modeOfPurchase = :stockMode
                     and (
                         not exists (
@@ -122,6 +128,7 @@ public interface AssemblyComponentWorkflowRepository
             @Param("manufacturingMode") ModeOfPurchase manufacturingMode,
             @Param("stockMode") ModeOfPurchase stockMode,
             @Param("receivedStatus") PartReceivedStatus receivedStatus,
+            @Param("qualityStatus") QualityStatus qualityStatus,
             @Param("readyStatus") PartStatus readyStatus,
             @Param("availabilityStatus") AvailabilityStatus availabilityStatus);
 }

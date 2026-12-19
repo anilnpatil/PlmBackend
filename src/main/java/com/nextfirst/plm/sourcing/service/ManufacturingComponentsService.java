@@ -78,6 +78,9 @@ public class ManufacturingComponentsService {
         }
         boolean created = workflow.getId() == null;
         workflow.setDesignPart(part);
+        if (request.quantity() != null) {
+            part.setQuantity(request.quantity());
+        }
         workflow.setSupplier(supplierSelectionResolver.resolve(
                 request.supplierId(), request.supplierName(), SupplierServiceType.MANUFACTURING));
         workflow.setQuotationStatus(request.quotationStatus());

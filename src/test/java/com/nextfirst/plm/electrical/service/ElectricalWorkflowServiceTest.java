@@ -26,8 +26,6 @@ import com.nextfirst.plm.electrical.entity.ElectricalPart;
 import com.nextfirst.plm.electrical.entity.ElectricalPartStatus;
 import com.nextfirst.plm.electrical.entity.ElectricalProcurementWorkflow;
 import com.nextfirst.plm.electrical.entity.ElectricalStockItem;
-import com.nextfirst.plm.electrical.dto.ElectricalQualityUpdateRequest;
-import com.nextfirst.plm.electrical.dto.ElectricalReceiptUpdateRequest;
 import com.nextfirst.plm.electrical.repository.ElectricalAssemblyWorkflowRepository;
 import com.nextfirst.plm.electrical.repository.ElectricalPartRepository;
 import com.nextfirst.plm.electrical.repository.ElectricalProcurementWorkflowRepository;
@@ -98,55 +96,6 @@ class ElectricalWorkflowServiceTest {
         assertEquals(31L, result.get(0).electricalPartId());
         assertEquals("EA-01", result.get(0).mainAssemblyNumber());
         assertNull(result.get(0).workflowId());
-    }
-
-    @Test
-    void receivingQueueUsesOnlyPartsWithReleasedPurchaseOrders() {
-        when(partRepository.findReadyForReceiving(
-                7L, ElectricalModeOfPurchase.PURCHASE, ElectricalPartStatus.READY_TO_PURCHASE,
-                PurchaseOrderStatus.RELEASED)).thenReturn(List.of(part));
-        when(partRepository.findReadyForReceiving(
-                7L, ElectricalModeOfPurchase.MANUFACTURE, ElectricalPartStatus.READY_TO_PURCHASE,
-                PurchaseOrderStatus.RELEASED)).thenReturn(List.of());
-        ElectricalProcurementWorkflow workflow = new ElectricalProcurementWorkflow();
-        workflow.setElectricalPart(part);
-        workflow.setWorkflowType(ElectricalModeOfPurchase.PURCHASE);
-        workflow.setPurchaseOrderStatus(PurchaseOrderStatus.RELEASED);
-        when(procurementRepository.findByElectricalPartIdInAndWorkflowType(
-                List.of(31L), ElectricalModeOfPurchase.PURCHASE)).thenReturn(List.of(workflow));
-
-        var result = service.receivingComponents(7L, null);
-
-        assertEquals(1, result.size());
-        assertEquals(PurchaseOrderStatus.RELEASED, result.get(0).purchaseOrderStatus());
-        verify(partRepository).findReadyForReceiving(
-                7L, ElectricalModeOfPurchase.PURCHASE, ElectricalPartStatus.READY_TO_PURCHASE,
-                PurchaseOrderStatus.RELEASED);
-    }
-
-    @Test
-    void qualityQueueUsesOnlyFullyReceivedParts() {
-        when(partRepository.findReadyForQuality(
-                7L, ElectricalModeOfPurchase.PURCHASE, ElectricalPartStatus.READY_TO_PURCHASE,
-                PurchaseOrderStatus.RELEASED, PartReceivedStatus.RECEIVED)).thenReturn(List.of(part));
-        when(partRepository.findReadyForQuality(
-                7L, ElectricalModeOfPurchase.MANUFACTURE, ElectricalPartStatus.READY_TO_PURCHASE,
-                PurchaseOrderStatus.RELEASED, PartReceivedStatus.RECEIVED)).thenReturn(List.of());
-        ElectricalProcurementWorkflow workflow = new ElectricalProcurementWorkflow();
-        workflow.setElectricalPart(part);
-        workflow.setWorkflowType(ElectricalModeOfPurchase.PURCHASE);
-        workflow.setPurchaseOrderStatus(PurchaseOrderStatus.RELEASED);
-        workflow.setPartReceivedStatus(PartReceivedStatus.RECEIVED);
-        when(procurementRepository.findByElectricalPartIdInAndWorkflowType(
-                List.of(31L), ElectricalModeOfPurchase.PURCHASE)).thenReturn(List.of(workflow));
-
-        var result = service.qualityComponents(7L, null);
-
-        assertEquals(1, result.size());
-        assertEquals(PartReceivedStatus.RECEIVED, result.get(0).partReceivedStatus());
-        verify(partRepository).findReadyForQuality(
-                7L, ElectricalModeOfPurchase.PURCHASE, ElectricalPartStatus.READY_TO_PURCHASE,
-                PurchaseOrderStatus.RELEASED, PartReceivedStatus.RECEIVED);
     }
 
     @Test
@@ -253,89 +202,6 @@ class ElectricalWorkflowServiceTest {
     }
 
     @Test
-    void receivingUpdatesOnlyReceiptFields() {
-        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
-        ElectricalProcurementWorkflow workflow = new ElectricalProcurementWorkflow();
-        workflow.setElectricalPart(part);
-        workflow.setWorkflowType(ElectricalModeOfPurchase.PURCHASE);
-        workflow.setPurchaseOrderStatus(PurchaseOrderStatus.RELEASED);
-        when(procurementRepository.findByElectricalPartIdAndWorkflowType(
-                31L, ElectricalModeOfPurchase.PURCHASE)).thenReturn(Optional.of(workflow));
-        when(procurementRepository.save(any(ElectricalProcurementWorkflow.class))).thenAnswer(invocation -> {
-            ElectricalProcurementWorkflow updated = invocation.getArgument(0);
-            ReflectionTestUtils.setField(updated, "id", 92L);
-            return updated;
-        });
-
-        var result = service.updateReceipt(7L, 31L,
-                new ElectricalReceiptUpdateRequest(PartReceivedStatus.RECEIVED),
-                null);
-
-        assertEquals(PartReceivedStatus.RECEIVED, result.partReceivedStatus());
-        assertEquals(java.time.LocalDate.now(), result.partReceivingDate());
-        assertEquals(QualityStatus.PENDING, result.qualityStatus());
-        verify(auditService).record(
-                "ELECTRICAL_RECEIPT_UPDATED", "ELECTRICAL_PROCUREMENT_WORKFLOW", 92L, "EL-31");
-    }
-
-    @Test
-    void reopeningReceiptResetsQualityApproval() {
-        ElectricalProcurementWorkflow workflow = new ElectricalProcurementWorkflow();
-        workflow.setElectricalPart(part);
-        workflow.setWorkflowType(ElectricalModeOfPurchase.PURCHASE);
-        workflow.setPurchaseOrderStatus(PurchaseOrderStatus.RELEASED);
-        workflow.setPartReceivedStatus(PartReceivedStatus.RECEIVED);
-        workflow.setQualityStatus(QualityStatus.OK);
-        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
-        when(procurementRepository.findByElectricalPartIdAndWorkflowType(
-                31L, ElectricalModeOfPurchase.PURCHASE)).thenReturn(Optional.of(workflow));
-        when(procurementRepository.save(workflow)).thenReturn(workflow);
-
-        var result = service.updateReceipt(7L, 31L,
-                new ElectricalReceiptUpdateRequest(PartReceivedStatus.PARTIALLY_RECEIVED),
-                null);
-
-        assertEquals(QualityStatus.PENDING, result.qualityStatus());
-    }
-
-    @Test
-    void qualityUpdatesRequireFullReceiptAndPersistTheQualityStatus() {
-        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
-        ElectricalProcurementWorkflow workflow = new ElectricalProcurementWorkflow();
-        workflow.setElectricalPart(part);
-        workflow.setWorkflowType(ElectricalModeOfPurchase.PURCHASE);
-        workflow.setPurchaseOrderStatus(PurchaseOrderStatus.RELEASED);
-        workflow.setPartReceivedStatus(PartReceivedStatus.RECEIVED);
-        when(procurementRepository.findByElectricalPartIdAndWorkflowType(
-                31L, ElectricalModeOfPurchase.PURCHASE)).thenReturn(Optional.of(workflow));
-        when(procurementRepository.save(workflow)).thenAnswer(invocation -> {
-            ReflectionTestUtils.setField(workflow, "id", 93L);
-            return workflow;
-        });
-
-        var result = service.updateQuality(7L, 31L, new ElectricalQualityUpdateRequest(QualityStatus.OK), null);
-
-        assertEquals(QualityStatus.OK, result.qualityStatus());
-        verify(auditService).record(
-                "ELECTRICAL_QUALITY_UPDATED", "ELECTRICAL_PROCUREMENT_WORKFLOW", 93L, "EL-31");
-    }
-
-    @Test
-    void qualityCannotBeUpdatedBeforeFullReceipt() {
-        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
-        ElectricalProcurementWorkflow workflow = new ElectricalProcurementWorkflow();
-        workflow.setElectricalPart(part);
-        workflow.setWorkflowType(ElectricalModeOfPurchase.PURCHASE);
-        workflow.setPurchaseOrderStatus(PurchaseOrderStatus.RELEASED);
-        workflow.setPartReceivedStatus(PartReceivedStatus.PARTIALLY_RECEIVED);
-        when(procurementRepository.findByElectricalPartIdAndWorkflowType(
-                31L, ElectricalModeOfPurchase.PURCHASE)).thenReturn(Optional.of(workflow));
-
-        assertThrows(IllegalArgumentException.class,
-                () -> service.updateQuality(7L, 31L, new ElectricalQualityUpdateRequest(QualityStatus.OK), null));
-    }
-
-    @Test
     void manufacturingQueueUsesElectricalManufactureMode() {
         part.setModeOfPurchase(ElectricalModeOfPurchase.MANUFACTURE);
         when(partRepository.findReadyForMode(
@@ -353,6 +219,7 @@ class ElectricalWorkflowServiceTest {
     @Test
     void stockUpdatesPersistElectricalAvailabilityAndWeight() {
         part.setModeOfPurchase(ElectricalModeOfPurchase.STOCK);
+        part.setPartStatus(ElectricalPartStatus.AVAILABLE_IN_STOCK);
         when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
         when(stockRepository.findByElectricalPartId(31L)).thenReturn(Optional.empty());
         when(stockRepository.save(any(ElectricalStockItem.class))).thenAnswer(invocation -> {

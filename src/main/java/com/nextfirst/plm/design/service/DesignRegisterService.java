@@ -232,12 +232,13 @@ public class DesignRegisterService {
         part.setQuantity(request.quantity());
         part.setDescription(blankToNull(request.description()));
         part.setMake(blankToNull(request.make()));
-        part.setModeOfPurchase(request.modeOfPurchase() == null
+        ModeOfPurchase modeOfPurchase = request.modeOfPurchase() == null
                 ? ModeOfPurchase.PURCHASE
-                : request.modeOfPurchase());
-        part.setPartStatus(request.partStatus() == null
-                ? PartStatus.NOT_STARTED
-                : request.partStatus());
+                : request.modeOfPurchase();
+        part.setModeOfPurchase(modeOfPurchase);
+        part.setPartStatus(normalizePartStatus(
+                modeOfPurchase,
+                request.partStatus() == null ? PartStatus.NOT_STARTED : request.partStatus()));
         part.setFilePath(blankToNull(request.filePath()));
         LocalDate today = LocalDate.now();
         part.setStartDate(today);
@@ -257,7 +258,13 @@ public class DesignRegisterService {
             Authentication authentication) {
         DesignParts part = partsRepository.findByIdAndMainAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", partId));
-        requireAdminForReadyPart(part, authentication);
+        requireMatchingVersion(part, request.version());
+        ModeOfPurchase requestedMode = request.modeOfPurchase() == null
+                ? (part.getModeOfPurchase() == null ? ModeOfPurchase.PURCHASE : part.getModeOfPurchase())
+                : request.modeOfPurchase();
+        if (requestedMode != ModeOfPurchase.STOCK) {
+            requireAdminForReadyPart(part, authentication);
+        }
 
         String number = request.partNumber().trim();
         boolean numberChanged = !part.getPartNumber().equalsIgnoreCase(number);
@@ -273,15 +280,18 @@ public class DesignRegisterService {
         }
 
         PartStatus previousStatus = part.getPartStatus();
-        PartStatus nextStatus = request.partStatus() == null ? previousStatus : request.partStatus();
+        ModeOfPurchase nextMode = request.modeOfPurchase() == null
+                ? (part.getModeOfPurchase() == null ? ModeOfPurchase.PURCHASE : part.getModeOfPurchase())
+                : request.modeOfPurchase();
+        PartStatus nextStatus = normalizePartStatus(
+                nextMode,
+                request.partStatus() == null ? previousStatus : request.partStatus());
         part.setPartNumber(number);
         part.setPartName(request.partName().trim());
         part.setQuantity(request.quantity());
         part.setDescription(blankToNull(request.description()));
         part.setMake(blankToNull(request.make()));
-        part.setModeOfPurchase(request.modeOfPurchase() == null
-                ? ModeOfPurchase.PURCHASE
-                : request.modeOfPurchase());
+        part.setModeOfPurchase(nextMode);
         part.setPartStatus(nextStatus);
         part.setFilePath(blankToNull(request.filePath()));
         if (previousStatus != PartStatus.READY_TO_PURCHASE
@@ -318,9 +328,10 @@ public class DesignRegisterService {
             Authentication authentication) {
         DesignParts part = partsRepository.findByIdAndMainAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", partId));
+        requireMatchingVersion(part, request.version());
         requireAdminForReadyPart(part, authentication);
         PartStatus previousStatus = part.getPartStatus();
-        part.setPartStatus(request.partStatus());
+        part.setPartStatus(normalizePartStatus(part.getModeOfPurchase(), request.partStatus()));
         if (previousStatus != PartStatus.READY_TO_PURCHASE
                 && request.partStatus() == PartStatus.READY_TO_PURCHASE) {
             part.setCompletedDate(LocalDate.now());
@@ -389,7 +400,8 @@ public class DesignRegisterService {
                 part.getFilePath(),
                 part.getStartDate(),
                 part.getCompletedDate(),
-                part.getCreatedAt());
+                part.getCreatedAt(),
+                part.getVersion());
     }
 
     private DesignMainAssembly requireMainAssembly(Long projectId, Long assemblyId) {
@@ -425,6 +437,20 @@ public class DesignRegisterService {
                 && !authorizationService.isSystemAdmin(authentication)) {
             throw new AccessDeniedException("Only an administrator can edit parts marked Ready to purchase");
         }
+    }
+
+    private static void requireMatchingVersion(DesignParts part, Long requestedVersion) {
+        if (requestedVersion != null && !requestedVersion.equals(part.getVersion())) {
+            throw new jakarta.persistence.OptimisticLockException(
+                    "This part was updated by another user. Reload the page and try again.");
+        }
+    }
+
+    private static PartStatus normalizePartStatus(ModeOfPurchase mode, PartStatus status) {
+        if (mode == ModeOfPurchase.STOCK) {
+            return PartStatus.AVAILABLE_IN_STOCK;
+        }
+        return status == PartStatus.AVAILABLE_IN_STOCK ? PartStatus.NOT_STARTED : status;
     }
 
     private String blankToNull(String value) {

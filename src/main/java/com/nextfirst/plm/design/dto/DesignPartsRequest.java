@@ -22,5 +22,14 @@ public record DesignPartsRequest(
         LocalDate startDate,
         LocalDate completedDate,
         ModeOfPurchase modeOfPurchase,
-        PartStatus partStatus) {
+        PartStatus partStatus,
+        Long version) {
+    public DesignPartsRequest(
+            Long mainAssemblyId, Long subAssemblyId, String partNumber, String partName,
+            BigDecimal quantity, String description, String make, String filePath,
+            LocalDate startDate, LocalDate completedDate,
+            ModeOfPurchase modeOfPurchase, PartStatus partStatus) {
+        this(mainAssemblyId, subAssemblyId, partNumber, partName, quantity, description, make,
+                filePath, startDate, completedDate, modeOfPurchase, partStatus, null);
+    }
 }

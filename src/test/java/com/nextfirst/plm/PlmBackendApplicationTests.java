@@ -12,6 +12,7 @@ import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.repository.ProjectRepository;
 import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
+import com.nextfirst.plm.sourcing.entity.QualityStatus;
 
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +44,7 @@ class PlmBackendApplicationTests {
                 ModeOfPurchase.MANUFACTURE,
                 ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED,
+                QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
                 AvailabilityStatus.AVAILABLE).isEmpty());
         assertTrue(assemblyWorkflowRepository.findEligiblePart(
@@ -52,6 +54,7 @@ class PlmBackendApplicationTests {
                 ModeOfPurchase.MANUFACTURE,
                 ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED,
+                QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
                 AvailabilityStatus.AVAILABLE).isEmpty());
     }

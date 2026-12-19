@@ -127,7 +127,7 @@ class AuthorizationServiceTest {
     }
 
     @Test
-    void electricalAccessIsLimitedToTheAssignedElectricalArea() {
+    void electricalPurchaseAccessUsesCommonPurchasePermissions() {
         ProjectAssignment designOnly = new ProjectAssignment();
         designOnly.setUser(user);
         addAreaGrant(designOnly, "ELECTRICAL_DESIGN", AreaAccessLevel.READ_WRITE);
@@ -138,20 +138,20 @@ class AuthorizationServiceTest {
         assertTrue(authorizationService.hasProjectPermission(
                 authentication, 65L, "ELECTRICAL_UPDATE", "ELECTRICAL_DESIGN"));
         assertFalse(authorizationService.hasProjectPermission(
-                authentication, 65L, "ELECTRICAL_READ", "ELECTRICAL_PURCHASE"));
+                authentication, 65L, "PURCHASE_COMPONENTS_READ", "PURCHASE"));
         assertFalse(authorizationService.hasProjectPermission(
-                authentication, 65L, "ELECTRICAL_UPDATE", "ELECTRICAL_PURCHASE"));
+                authentication, 65L, "PURCHASE_COMPONENTS_UPDATE", "PURCHASE"));
 
         ProjectAssignment purchaseReadOnly = new ProjectAssignment();
         purchaseReadOnly.setUser(user);
-        addAreaGrant(purchaseReadOnly, "ELECTRICAL_PURCHASE", AreaAccessLevel.READ_ONLY);
+        addAreaGrant(purchaseReadOnly, "PURCHASE", AreaAccessLevel.READ_ONLY);
         when(assignmentRepository.findByProjectIdAndUserId(66L, 14L))
                 .thenReturn(Optional.of(purchaseReadOnly));
 
         assertTrue(authorizationService.hasProjectPermission(
-                authentication, 66L, "ELECTRICAL_READ", "ELECTRICAL_PURCHASE"));
+                authentication, 66L, "PURCHASE_COMPONENTS_READ", "PURCHASE"));
         assertFalse(authorizationService.hasProjectPermission(
-                authentication, 66L, "ELECTRICAL_UPDATE", "ELECTRICAL_PURCHASE"));
+                authentication, 66L, "PURCHASE_COMPONENTS_UPDATE", "PURCHASE"));
         assertFalse(authorizationService.hasProjectPermission(
                 authentication, 66L, "ELECTRICAL_READ", "ELECTRICAL_DESIGN"));
     }
@@ -194,6 +194,24 @@ class AuthorizationServiceTest {
         when(assignmentRepository.countByUserIdWithAreaAccess(14L)).thenReturn(1L);
 
         assertTrue(authorizationService.hasAnyProjectPermission(authentication, "PROJECT_READ"));
+    }
+
+    @Test
+    void areaAccessGrantsContributePermissionsToCrossProjectChecks() {
+        ProjectAssignment readOnlyPurchase = new ProjectAssignment();
+        addAreaGrant(readOnlyPurchase, "PURCHASE", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findAreaAccessGrantsByUserId(14L))
+                .thenReturn(List.copyOf(readOnlyPurchase.getAreaAccessGrants()));
+
+        assertTrue(authorizationService.hasAnyProjectPermission(authentication, "PURCHASE_COMPONENTS_READ"));
+        assertFalse(authorizationService.hasAnyProjectPermission(authentication, "PURCHASE_COMPONENTS_UPDATE"));
+
+        ProjectAssignment readWritePurchase = new ProjectAssignment();
+        addAreaGrant(readWritePurchase, "PURCHASE", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findAreaAccessGrantsByUserId(14L))
+                .thenReturn(List.copyOf(readWritePurchase.getAreaAccessGrants()));
+
+        assertTrue(authorizationService.hasAnyProjectPermission(authentication, "PURCHASE_COMPONENTS_UPDATE"));
     }
 
     @Test

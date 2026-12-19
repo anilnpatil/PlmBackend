@@ -272,7 +272,7 @@ class PurchaseOrderServiceTest {
         AuthorizationService authorizationService = mock(AuthorizationService.class);
         Projects project = project(projects);
         when(authorizationService.hasProjectPermission(any(), eq(7L),
-                eq("ELECTRICAL_UPDATE"), eq("ELECTRICAL_MANUFACTURING"))).thenReturn(true);
+                eq("MANUFACTURING_COMPONENTS_UPDATE"), eq("MANUFACTURING"))).thenReturn(true);
 
         Supplier supplier = supplier(1L, "Electrical Manufacturing Supplier");
         ElectricalPart part = new ElectricalPart();

@@ -86,7 +86,7 @@ class ComponentQueueServiceTest {
         assertTrue(service.components(42L, null).isEmpty());
 
         verify(designPartsRepository).findReadyForMode(
-                42L, ModeOfPurchase.STOCK, PartStatus.READY_TO_PURCHASE, false);
+                42L, ModeOfPurchase.STOCK, PartStatus.AVAILABLE_IN_STOCK, false);
     }
 
     @Test

@@ -1,4 +1,4 @@
-package com.nextfirst.plm.sourcing.service;
+package com.nextfirst.plm.receiving.service;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -21,9 +21,8 @@ import com.nextfirst.plm.design.exception.DesignResourceNotFoundException;
 import com.nextfirst.plm.design.repository.DesignPartsRepository;
 import com.nextfirst.plm.project.exception.ProjectNotFoundException;
 import com.nextfirst.plm.project.repository.ProjectRepository;
-import com.nextfirst.plm.sourcing.dto.PartReceiptUpdateRequest;
+import com.nextfirst.plm.receiving.dto.PartReceiptUpdateRequest;
 import com.nextfirst.plm.sourcing.dto.ProcurementComponentResponse;
-import com.nextfirst.plm.sourcing.dto.QualityUpdateRequest;
 import com.nextfirst.plm.sourcing.entity.ManufacturingComponentWorkflow;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseComponentWorkflow;
@@ -31,16 +30,17 @@ import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
+import com.nextfirst.plm.sourcing.service.ProcurementComponentMapper;
 
 @Service
-public class ProjectProcurementWorkflowService {
+public class ProjectReceivingService {
     private final DesignPartsRepository designPartsRepository;
     private final PurchaseComponentWorkflowRepository purchaseWorkflowRepository;
     private final ManufacturingComponentWorkflowRepository manufacturingWorkflowRepository;
     private final ProjectRepository projectRepository;
     private final AuthAuditService auditService;
 
-    public ProjectProcurementWorkflowService(
+    public ProjectReceivingService(
             DesignPartsRepository designPartsRepository,
             PurchaseComponentWorkflowRepository purchaseWorkflowRepository,
             ManufacturingComponentWorkflowRepository manufacturingWorkflowRepository,
@@ -54,14 +54,14 @@ public class ProjectProcurementWorkflowService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'STORE_RECEIPT_READ', 'STORE')")
-    public List<ProcurementComponentResponse> storeComponents(
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'RECEIVING_READ', 'RECEIVING')")
+    public List<ProcurementComponentResponse> receivingComponents(
             @P("projectId") Long projectId, Authentication authentication) {
-        return readyComponents(projectId, false);
+        return readyComponents(projectId);
     }
 
     @Transactional
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'STORE_RECEIPT_MANAGE', 'STORE')")
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'RECEIVING_MANAGE', 'RECEIVING')")
     public ProcurementComponentResponse updateReceipt(
             @P("projectId") Long projectId,
             Long designPartId,
@@ -101,43 +101,7 @@ public class ProjectProcurementWorkflowService {
         return ProcurementComponentMapper.from(part, workflow);
     }
 
-    @Transactional(readOnly = true)
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PROJECT_QUALITY_READ', 'QUALITY')")
-    public List<ProcurementComponentResponse> qualityComponents(
-            @P("projectId") Long projectId, Authentication authentication) {
-        return readyComponents(projectId, true);
-    }
-
-    @Transactional
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PROJECT_QUALITY_UPDATE', 'QUALITY')")
-    public ProcurementComponentResponse updateQuality(
-            @P("projectId") Long projectId,
-            Long designPartId,
-            QualityUpdateRequest request,
-            Authentication authentication) {
-        DesignParts part = requireProcurementPart(projectId, designPartId);
-        if (part.getModeOfPurchase() == ModeOfPurchase.MANUFACTURE) {
-            ManufacturingComponentWorkflow workflow = manufacturingWorkflowRepository.findByDesignPartId(designPartId)
-                    .orElseThrow(ProjectProcurementWorkflowService::qualityNotReady);
-            requireQualityReady(workflow.getPurchaseOrderStatus(), workflow.getPartReceivedStatus());
-            workflow.setQualityStatus(request.qualityStatus());
-            workflow = manufacturingWorkflowRepository.save(workflow);
-            auditService.record("MANUFACTURING_QUALITY_UPDATED",
-                    "MANUFACTURING_COMPONENT_WORKFLOW", workflow.getId(), part.getPartNumber());
-            return ProcurementComponentMapper.from(part, workflow);
-        }
-
-        PurchaseComponentWorkflow workflow = purchaseWorkflowRepository.findByDesignPartId(designPartId)
-                .orElseThrow(ProjectProcurementWorkflowService::qualityNotReady);
-        requireQualityReady(workflow.getPurchaseOrderStatus(), workflow.getPartReceivedStatus());
-        workflow.setQualityStatus(request.qualityStatus());
-        workflow = purchaseWorkflowRepository.save(workflow);
-        auditService.record("PURCHASE_QUALITY_UPDATED",
-                "PURCHASE_COMPONENT_WORKFLOW", workflow.getId(), part.getPartNumber());
-        return ProcurementComponentMapper.from(part, workflow);
-    }
-
-    private List<ProcurementComponentResponse> readyComponents(Long projectId, boolean quality) {
+    private List<ProcurementComponentResponse> readyComponents(Long projectId) {
         requireProject(projectId);
         List<DesignParts> purchaseParts = designPartsRepository.findReadyForMode(
                 projectId, ModeOfPurchase.PURCHASE, PartStatus.READY_TO_PURCHASE, true);
@@ -160,7 +124,6 @@ public class ProjectProcurementWorkflowService {
                         manufacturingParts.stream().map(part ->
                                 ProcurementComponentMapper.from(part, manufacturingWorkflows.get(part.getId()))))
                 .filter(component -> component.purchaseOrderStatus() == PurchaseOrderStatus.RELEASED)
-                .filter(component -> !quality || component.partReceivedStatus() == PartReceivedStatus.RECEIVED)
                 .toList();
     }
 
@@ -197,16 +160,5 @@ public class ProjectProcurementWorkflowService {
         if (status != PurchaseOrderStatus.RELEASED) {
             throw new IllegalArgumentException("The purchase order must be released before receiving.");
         }
-    }
-
-    private static void requireQualityReady(PurchaseOrderStatus orderStatus, PartReceivedStatus receivedStatus) {
-        if (orderStatus != PurchaseOrderStatus.RELEASED || receivedStatus != PartReceivedStatus.RECEIVED) {
-            throw qualityNotReady();
-        }
-    }
-
-    private static IllegalArgumentException qualityNotReady() {
-        return new IllegalArgumentException(
-                "The PO must be released and the part fully received before quality inspection.");
     }
 }

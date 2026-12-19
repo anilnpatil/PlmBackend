@@ -20,6 +20,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "design_register_parts",
@@ -84,6 +85,10 @@ public class DesignParts {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Version
+    @Column(nullable = false)
+    private Long version = 0L;
+
     @PrePersist
     void onCreate() {
         createdAt = Instant.now();
@@ -123,4 +128,5 @@ public class DesignParts {
     public LocalDate getCompletedDate() { return completedDate; }
     public void setCompletedDate(LocalDate completedDate) { this.completedDate = completedDate; }
     public Instant getCreatedAt() { return createdAt; }
+    public Long getVersion() { return version; }
 }

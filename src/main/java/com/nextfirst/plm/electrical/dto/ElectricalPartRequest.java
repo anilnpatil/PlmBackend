@@ -21,5 +21,14 @@ public record ElectricalPartRequest(
         LocalDate startDate,
         LocalDate completedDate,
         ElectricalModeOfPurchase modeOfPurchase,
-        ElectricalPartStatus partStatus) {
+        ElectricalPartStatus partStatus,
+        Long version) {
+    public ElectricalPartRequest(
+            Long assemblyId, String partNumber, String partName, BigDecimal quantity,
+            String description, String make, String filePath, LocalDate startDate,
+            LocalDate completedDate, ElectricalModeOfPurchase modeOfPurchase,
+            ElectricalPartStatus partStatus) {
+        this(assemblyId, partNumber, partName, quantity, description, make, filePath,
+                startDate, completedDate, modeOfPurchase, partStatus, null);
+    }
 }

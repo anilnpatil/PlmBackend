@@ -5,11 +5,11 @@ import com.nextfirst.plm.sourcing.dto.ProcurementComponentResponse;
 import com.nextfirst.plm.sourcing.entity.ManufacturingComponentWorkflow;
 import com.nextfirst.plm.sourcing.entity.PurchaseComponentWorkflow;
 
-final class ProcurementComponentMapper {
+public final class ProcurementComponentMapper {
     private ProcurementComponentMapper() {
     }
 
-    static ProcurementComponentResponse from(DesignParts part, PurchaseComponentWorkflow workflow) {
+    public static ProcurementComponentResponse from(DesignParts part, PurchaseComponentWorkflow workflow) {
         return new ProcurementComponentResponse(
                 part.getId(),
                 workflow == null ? null : workflow.getId(),
@@ -42,7 +42,7 @@ final class ProcurementComponentMapper {
                 workflow == null ? null : workflow.getQualityStatus());
     }
 
-    static ProcurementComponentResponse from(DesignParts part, ManufacturingComponentWorkflow workflow) {
+    public static ProcurementComponentResponse from(DesignParts part, ManufacturingComponentWorkflow workflow) {
         return new ProcurementComponentResponse(
                 part.getId(),
                 workflow == null ? null : workflow.getId(),

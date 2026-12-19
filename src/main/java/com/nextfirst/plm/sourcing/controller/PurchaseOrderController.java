@@ -79,4 +79,14 @@ public class PurchaseOrderController {
             Authentication authentication) {
         return purchaseOrderService.release(projectId, documentId, discipline, workflowType, authentication);
     }
+
+    @PostMapping("/{documentId}/refresh")
+    public PurchaseOrderDocumentResponse refresh(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long documentId,
+            @RequestParam PurchaseOrderDiscipline discipline,
+            @RequestParam(defaultValue = "PURCHASE") PurchaseOrderFlow workflowType,
+            Authentication authentication) {
+        return purchaseOrderService.refresh(projectId, documentId, discipline, workflowType, authentication);
+    }
 }

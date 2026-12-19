@@ -22,6 +22,7 @@ import com.nextfirst.plm.project.exception.ProjectNotFoundException;
 import com.nextfirst.plm.project.repository.ProjectRepository;
 import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
+import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
 
@@ -57,6 +58,7 @@ public class AssemblyComponentsService {
                 ModeOfPurchase.MANUFACTURE,
                 ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED,
+                QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
                 AvailabilityStatus.AVAILABLE);
     }
@@ -163,6 +165,7 @@ public class AssemblyComponentsService {
                         ModeOfPurchase.MANUFACTURE,
                         ModeOfPurchase.STOCK,
                         PartReceivedStatus.RECEIVED,
+                        QualityStatus.OK,
                         PartStatus.READY_TO_PURCHASE,
                         AvailabilityStatus.AVAILABLE)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Assembly component", designPartId));

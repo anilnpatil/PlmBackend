@@ -78,10 +78,17 @@ public class AuthorizationService {
         if (user == null) {
             return false;
         }
-        return hasPermission(user.getRoles(), SYSTEM_ADMIN)
-                || assignmentRepository.countByUserIdAndPermissionCode(user.getId(), permissionCode) > 0
-                || ("PROJECT_READ".equalsIgnoreCase(permissionCode)
-                        && assignmentRepository.countByUserIdWithAreaAccess(user.getId()) > 0);
+        if (hasPermission(user.getRoles(), SYSTEM_ADMIN)
+                || assignmentRepository.countByUserIdAndPermissionCode(user.getId(), permissionCode) > 0) {
+            return true;
+        }
+        if ("PROJECT_READ".equalsIgnoreCase(permissionCode)
+                && assignmentRepository.countByUserIdWithAreaAccess(user.getId()) > 0) {
+            return true;
+        }
+        return assignmentRepository.findAreaAccessGrantsByUserId(user.getId()).stream()
+                .anyMatch(grant -> ProjectAreaPermissionPolicy.supports(
+                        grant.getArea().getCode(), permissionCode, grant.getAccessLevel()));
     }
 
     @Transactional(readOnly = true)

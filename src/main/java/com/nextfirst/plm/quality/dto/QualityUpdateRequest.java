@@ -1,4 +1,4 @@
-package com.nextfirst.plm.sourcing.dto;
+package com.nextfirst.plm.quality.dto;
 
 import com.nextfirst.plm.sourcing.entity.QualityStatus;
 

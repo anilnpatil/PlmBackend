@@ -18,6 +18,8 @@ import com.nextfirst.plm.auth.exception.AuthResourceNotFoundException;
 import com.nextfirst.plm.design.service.DesignFileStorageAccessException;
 import com.nextfirst.plm.supplier.exception.DuplicateSupplierException;
 import com.nextfirst.plm.supplier.exception.SupplierNotFoundException;
+import jakarta.persistence.OptimisticLockException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -65,6 +67,14 @@ public class ApiExceptionHandler {
                 errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
         problem.setProperty("errors", errors);
         return problem;
+    }
+
+    @ExceptionHandler({ OptimisticLockException.class, ObjectOptimisticLockingFailureException.class })
+    public ProblemDetail handleConcurrentUpdate(RuntimeException exception) {
+        return problem(HttpStatus.CONFLICT,
+                exception.getMessage() == null || exception.getMessage().isBlank()
+                        ? "This record was updated by another user. Reload the page and try again."
+                        : exception.getMessage());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

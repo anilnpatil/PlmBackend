@@ -78,7 +78,7 @@ public class ProjectStockService {
 
     private List<DesignParts> eligibleParts(Long projectId) {
         return designPartsRepository.findReadyForMode(
-                projectId, ModeOfPurchase.STOCK, PartStatus.READY_TO_PURCHASE, false);
+                projectId, ModeOfPurchase.STOCK, PartStatus.AVAILABLE_IN_STOCK, false);
     }
 
     private DesignParts requireEligiblePart(Long projectId, Long designPartId) {
@@ -86,7 +86,7 @@ public class ProjectStockService {
         DesignParts part = designPartsRepository.findByIdAndMainAssemblyProjectId(designPartId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", designPartId));
         if (part.getModeOfPurchase() != ModeOfPurchase.STOCK
-                || part.getPartStatus() != PartStatus.READY_TO_PURCHASE) {
+                || part.getPartStatus() != PartStatus.AVAILABLE_IN_STOCK) {
             throw new IllegalArgumentException(
                     "Only parts marked ready and assigned to project stock can be updated here");
         }

@@ -35,6 +35,7 @@ public class AuthBootstrapRunner implements ApplicationRunner {
             "DESIGN_CREATE", "DESIGN_READ", "DESIGN_UPDATE", "DESIGN_SUBMIT", "DESIGN_REVIEW", "DESIGN_APPROVE",
             "DESIGN_RETURN", "PARTS_CREATE", "PARTS_READ", "PARTS_UPDATE",
             "ASSEMBLY_CREATE", "ASSEMBLY_READ", "ASSEMBLY_UPDATE",
+            "RECEIVING_READ", "RECEIVING_MANAGE",
             "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE",
             "PROJECT_QUALITY_READ", "PROJECT_QUALITY_UPDATE",
             "ASSEMBLY_PROGRESS_UPDATE", "CONTROLS_TASK_READ", "CONTROLS_TASK_MANAGE", "CONTROLS_TASK_UPDATE",
@@ -106,8 +107,27 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                         .orElseThrow();
                 boolean changed = role.getPermissions().add(projectRead);
                 if ("STORE".equalsIgnoreCase(role.getCode())) {
-                    for (String code : Set.of("STORE_RECEIPT_READ", "ELECTRICAL_RECEIVING_READ",
+                    for (String code : Set.of("RECEIVING_READ", "RECEIVING_MANAGE",
+                            "STORE_RECEIPT_READ", "ELECTRICAL_RECEIVING_READ",
                             "ELECTRICAL_RECEIVING_UPDATE")) {
+                        changed |= role.getPermissions().add(
+                                permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
+                    }
+                }
+                if ("RECEIVING".equalsIgnoreCase(role.getCode())) {
+                    for (String code : Set.of("RECEIVING_READ", "RECEIVING_MANAGE", "PARTS_READ")) {
+                        changed |= role.getPermissions().add(
+                                permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
+                    }
+                }
+                if ("PURCHASE".equalsIgnoreCase(role.getCode())) {
+                    for (String code : Set.of("PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE")) {
+                        changed |= role.getPermissions().add(
+                                permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
+                    }
+                }
+                if ("MANUFACTURING".equalsIgnoreCase(role.getCode())) {
+                    for (String code : Set.of("MANUFACTURING_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_UPDATE")) {
                         changed |= role.getPermissions().add(
                                 permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
                     }
@@ -128,6 +148,7 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 Map.entry("DESIGN", "Design"),
                 Map.entry("REVIEW", "Review"),
                 Map.entry("STORE", "Store"),
+                Map.entry("RECEIVING", "Receiving"),
                 Map.entry("ASSEMBLY", "Assembly"),
                 Map.entry("CONTROLS", "Controls"),
                 Map.entry("ELECTRICAL_DESIGN", "Electrical Design"),
@@ -207,6 +228,8 @@ public class AuthBootstrapRunner implements ApplicationRunner {
         roles.put("STORE", Set.of(
                 "PROJECT_READ", "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE", "PARTS_READ",
                 "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE"));
+        roles.put("RECEIVING", Set.of(
+                "PROJECT_READ", "RECEIVING_READ", "RECEIVING_MANAGE", "PARTS_READ"));
         roles.put("QUALITY", Set.of(
                 "PROJECT_READ", "PROJECT_QUALITY_READ", "PROJECT_QUALITY_UPDATE",
                 "ELECTRICAL_QUALITY_READ", "ELECTRICAL_QUALITY_UPDATE"));
