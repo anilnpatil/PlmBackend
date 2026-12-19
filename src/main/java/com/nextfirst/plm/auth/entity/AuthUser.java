@@ -33,6 +33,9 @@ public class AuthUser {
     @Column(name = "full_name", nullable = false, length = 120)
     private String fullName;
 
+    @Column(name = "mobile_number", length = 25)
+    private String mobileNumber;
+
     @Column(nullable = false)
     private boolean active = true;
 
@@ -67,6 +70,8 @@ public class AuthUser {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public String getFullName() { return fullName; }
     public void setFullName(String fullName) { this.fullName = fullName; }
+    public String getMobileNumber() { return mobileNumber; }
+    public void setMobileNumber(String mobileNumber) { this.mobileNumber = mobileNumber; }
     public boolean isActive() { return active; }
     public void setActive(boolean active) { this.active = active; }
     public Set<AuthRole> getRoles() { return roles; }

@@ -90,6 +90,7 @@ public class AdminService {
         AuthUser user = new AuthUser();
         user.setEmail(request.email().trim().toLowerCase());
         user.setFullName(request.fullName().trim());
+        user.setMobileNumber(normalizeMobile(request.mobileNumber()));
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.getRoles().addAll(resolveRoles(request.roleCodes()));
         user = userRepository.save(user);
@@ -102,7 +103,14 @@ public class AdminService {
     @PreAuthorize("@authorizationService.hasGlobalPermission(authentication, 'USERS_MANAGE')")
     public UserResponse updateUser(Long id, UpdateUserRequest request) {
         AuthUser user = findUser(id);
+        String email = request.email().trim().toLowerCase();
+        if (!user.getEmail().equalsIgnoreCase(email)
+                && userRepository.existsByEmailIgnoreCase(email)) {
+            throw new IllegalArgumentException("A user with that email already exists");
+        }
+        user.setEmail(email);
         user.setFullName(request.fullName().trim());
+        user.setMobileNumber(normalizeMobile(request.mobileNumber()));
         user.getRoles().clear();
         user.getRoles().addAll(resolveRoles(request.roleCodes()));
         if (request.password() != null && !request.password().isBlank()) {
@@ -316,8 +324,16 @@ public class AdminService {
     }
 
     private UserResponse toUserResponse(AuthUser user) {
-        return new UserResponse(user.getId(), user.getEmail(), user.getFullName(), user.isActive(),
+        return new UserResponse(user.getId(), user.getEmail(), user.getFullName(),
+                user.getMobileNumber(), user.isActive(),
                 user.getRoles().stream().map(AuthRole::getCode).collect(Collectors.toCollection(TreeSet::new)));
+    }
+
+    private String normalizeMobile(String mobileNumber) {
+        if (mobileNumber == null || mobileNumber.isBlank()) {
+            return null;
+        }
+        return mobileNumber.trim().replaceAll("[^+0-9]", "");
     }
 
     private RoleResponse toRoleResponse(AuthRole role) {

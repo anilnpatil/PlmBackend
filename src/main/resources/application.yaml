@@ -25,7 +25,7 @@ plm:
   documents:
     storage-root: ${PLM_DOCUMENT_STORAGE_ROOT:${user.home}/.nextfirst/documents}
   auth:
-    jwt-secret: ${PLM_JWT_SECRET:}
+    jwt-secret: ${PLM_JWT_SECRET:local-development-jwt-secret-change-in-production}
     token-validity-minutes: 60
     allowed-origin: ${PLM_ALLOWED_ORIGIN:http://localhost:4200}
     bootstrap:

@@ -1,5 +1,5 @@
 ALTER TABLE design_file_roots
-    ADD COLUMN folder_type VARCHAR(32) NOT NULL DEFAULT 'MECHANICAL';
+    ADD COLUMN IF NOT EXISTS folder_type VARCHAR(32) NOT NULL DEFAULT 'MECHANICAL';
 
 ALTER TABLE design_file_roots
     DROP CONSTRAINT IF EXISTS uk_design_file_root_project_path;

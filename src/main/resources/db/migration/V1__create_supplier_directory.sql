@@ -26,7 +26,14 @@ CREATE TEMPORARY TABLE legacy_supplier_names (
 
 DO $$
 BEGIN
-    IF to_regclass('public.purchase_component_workflows') IS NOT NULL THEN
+    IF to_regclass('public.purchase_component_workflows') IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+           FROM information_schema.columns
+           WHERE table_schema = 'public'
+             AND table_name = 'purchase_component_workflows'
+             AND column_name = 'supplier_name'
+       ) THEN
         ALTER TABLE purchase_component_workflows
             ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
         EXECUTE '
@@ -37,7 +44,14 @@ BEGIN
             GROUP BY lower(btrim(supplier_name))';
     END IF;
 
-    IF to_regclass('public.manufacturing_component_workflows') IS NOT NULL THEN
+    IF to_regclass('public.manufacturing_component_workflows') IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+           FROM information_schema.columns
+           WHERE table_schema = 'public'
+             AND table_name = 'manufacturing_component_workflows'
+             AND column_name = 'supplier_name'
+       ) THEN
         ALTER TABLE manufacturing_component_workflows
             ADD COLUMN IF NOT EXISTS supplier_id BIGINT;
         EXECUTE '
@@ -68,7 +82,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_suppliers_normalized_name
 
 DO $$
 BEGIN
-    IF to_regclass('public.purchase_component_workflows') IS NOT NULL THEN
+    IF to_regclass('public.purchase_component_workflows') IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+           FROM information_schema.columns
+           WHERE table_schema = 'public'
+             AND table_name = 'purchase_component_workflows'
+             AND column_name = 'supplier_name'
+       ) THEN
         UPDATE purchase_component_workflows workflow
         SET supplier_id = supplier.id
         FROM suppliers supplier
@@ -92,7 +113,14 @@ BEGIN
             ON purchase_component_workflows (supplier_id);
     END IF;
 
-    IF to_regclass('public.manufacturing_component_workflows') IS NOT NULL THEN
+    IF to_regclass('public.manufacturing_component_workflows') IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+           FROM information_schema.columns
+           WHERE table_schema = 'public'
+             AND table_name = 'manufacturing_component_workflows'
+             AND column_name = 'supplier_name'
+       ) THEN
         UPDATE manufacturing_component_workflows workflow
         SET supplier_id = supplier.id
         FROM suppliers supplier

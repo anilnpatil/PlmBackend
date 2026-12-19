@@ -98,9 +98,10 @@ public class SecurityConfig {
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers(
                                 "/api/auth/me",
+                                "/api/auth/password",
                                 "/api/admin/**",
                                 "/api/projects/**",
                                 "/api/suppliers",
