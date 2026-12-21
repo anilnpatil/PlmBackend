@@ -38,5 +38,6 @@ public record ProcurementComponentResponse(
         Integer leadTimeDays,
         LocalDate partReceivingDate,
         PartReceivedStatus partReceivedStatus,
+        String storeInwardNumber,
         QualityStatus qualityStatus) {
 }

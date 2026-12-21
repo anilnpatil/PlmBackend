@@ -76,8 +76,10 @@ public class ProjectReceivingService {
             workflow.setPartReceivingDate(receivingDate(
                     workflow.getPartReceivedStatus(), workflow.getPartReceivingDate(), request.partReceivedStatus()));
             workflow.setPartReceivedStatus(request.partReceivedStatus());
+            workflow.setStoreInwardNumber(request.storeInwardNumber());
             if (request.partReceivedStatus() != PartReceivedStatus.RECEIVED) {
                 workflow.setQualityStatus(QualityStatus.PENDING);
+                workflow.setStoreInwardNumber(null);
             }
             workflow = manufacturingWorkflowRepository.save(workflow);
             auditService.record("MANUFACTURING_RECEIPT_UPDATED",
@@ -92,8 +94,10 @@ public class ProjectReceivingService {
         workflow.setPartReceivingDate(receivingDate(
                 workflow.getPartReceivedStatus(), workflow.getPartReceivingDate(), request.partReceivedStatus()));
         workflow.setPartReceivedStatus(request.partReceivedStatus());
+        workflow.setStoreInwardNumber(request.storeInwardNumber());
         if (request.partReceivedStatus() != PartReceivedStatus.RECEIVED) {
             workflow.setQualityStatus(QualityStatus.PENDING);
+            workflow.setStoreInwardNumber(null);
         }
         workflow = purchaseWorkflowRepository.save(workflow);
         auditService.record("PURCHASE_RECEIPT_UPDATED",

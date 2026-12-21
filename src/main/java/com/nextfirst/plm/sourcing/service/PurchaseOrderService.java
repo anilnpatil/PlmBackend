@@ -285,6 +285,57 @@ public class PurchaseOrderService {
         return PurchaseOrderDocumentResponse.from(document);
     }
 
+    @Transactional
+    public PurchaseOrderDocumentResponse updateParts(
+            Long projectId,
+            Long documentId,
+            PurchaseOrderDiscipline discipline,
+            PurchaseOrderFlow workflowType,
+            List<Long> componentIds,
+            Authentication authentication) {
+        requirePermission(projectId, discipline, workflowType, true, authentication);
+        PurchaseOrderDocument document = findDocument(projectId, documentId, discipline, workflowType);
+        if (document.getStatus() != PurchaseOrderDocumentStatus.DRAFT) {
+            throw new IllegalArgumentException("Released purchase orders cannot be changed.");
+        }
+        if (componentIds.isEmpty()) {
+            throw new IllegalArgumentException("A purchase order must contain at least one part.");
+        }
+        if (componentIds.size() != Set.copyOf(componentIds).size()) {
+            throw new IllegalArgumentException("Select each component only once.");
+        }
+
+        Projects project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new ProjectNotFoundException(projectId));
+        Set<Long> requestedIds = Set.copyOf(componentIds);
+
+        for (PurchaseOrderDocumentLine oldLine : List.copyOf(document.getLines())) {
+            if (!requestedIds.contains(oldLine.getComponentId())) {
+                clearPurchaseOrderStatus(discipline, workflowType, oldLine.getComponentId());
+            }
+        }
+
+        document.getLines().clear();
+        List<PurchaseOrderDocumentLine> newLines = new ArrayList<>();
+        for (Long componentId : componentIds) {
+            PurchaseOrderDocumentLine line = loadUpdateLine(
+                    project, document.getSupplier(), discipline, workflowType, componentId);
+            document.addLine(line);
+            newLines.add(line);
+        }
+        BigDecimal total = newLines.stream()
+                .map(PurchaseOrderDocumentLine::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        document.setTotalAmount(total.setScale(2, RoundingMode.HALF_UP));
+        document = documentRepository.saveAndFlush(document);
+
+        byte[] pdf = pdfGenerator.generate(document);
+        persistPdf(resolveStoredFile(document.getStoragePath()), pdf);
+        auditService.record("PURCHASE_ORDER_PARTS_UPDATED", "PURCHASE_ORDER_DOCUMENT",
+                document.getId(), document.getPoNumber() + " (" + workflowType + ")");
+        return PurchaseOrderDocumentResponse.from(document);
+    }
+
     private PurchaseOrderDocument createDocument(
             Projects project,
             PurchaseOrderDiscipline discipline,
@@ -354,6 +405,100 @@ public class PurchaseOrderService {
             throw new IllegalArgumentException("Supplier " + supplier.getName()
                     + " is missing " + String.join(", ", missing)
                     + ". Update the supplier record before creating a purchase order.");
+        }
+    }
+
+    private void clearPurchaseOrderStatus(
+            PurchaseOrderDiscipline discipline,
+            PurchaseOrderFlow workflowType,
+            Long componentId) {
+        if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
+            if (workflowType == PurchaseOrderFlow.PURCHASE) {
+                purchaseWorkflowRepository.findByDesignPartId(componentId).ifPresent(workflow -> {
+                    workflow.setPurchaseOrderStatus(PurchaseOrderStatus.NOT_RELEASED);
+                    workflow.setPurchaseOrderReleasedDate(null);
+                    purchaseWorkflowRepository.save(workflow);
+                });
+            } else {
+                manufacturingWorkflowRepository.findByDesignPartId(componentId).ifPresent(workflow -> {
+                    workflow.setPurchaseOrderStatus(PurchaseOrderStatus.NOT_RELEASED);
+                    workflow.setPurchaseOrderReleasedDate(null);
+                    manufacturingWorkflowRepository.save(workflow);
+                });
+            }
+        } else {
+            electricalWorkflowRepository
+                    .findByElectricalPartIdAndWorkflowType(
+                            componentId, electricalWorkflowType(workflowType))
+                    .ifPresent(workflow -> {
+                        workflow.setPurchaseOrderStatus(PurchaseOrderStatus.NOT_RELEASED);
+                        workflow.setPurchaseOrderReleasedDate(null);
+                        electricalWorkflowRepository.save(workflow);
+                    });
+        }
+    }
+
+    private PurchaseOrderDocumentLine loadUpdateLine(
+            Projects project,
+            Supplier documentSupplier,
+            PurchaseOrderDiscipline discipline,
+            PurchaseOrderFlow workflowType,
+            Long componentId) {
+        if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
+            DesignParts part = designPartsRepository.findByIdAndMainAssemblyProjectId(componentId, project.getId())
+                    .orElseThrow(() -> new DesignResourceNotFoundException("Part", componentId));
+            ModeOfPurchase expectedMode = workflowType == PurchaseOrderFlow.PURCHASE
+                    ? ModeOfPurchase.PURCHASE : ModeOfPurchase.MANUFACTURE;
+            if (part.getModeOfPurchase() != expectedMode
+                    || part.getPartStatus() != PartStatus.READY_TO_PURCHASE) {
+                throw new IllegalArgumentException("Only mechanical parts ready for the selected workflow can be ordered.");
+            }
+            Supplier supplier;
+            BigDecimal unitPrice;
+            if (workflowType == PurchaseOrderFlow.PURCHASE) {
+                PurchaseComponentWorkflow workflow = purchaseWorkflowRepository.findByDesignPartId(componentId)
+                        .orElseThrow(() -> new IllegalArgumentException("Complete supplier and quotation details before updating the PO."));
+                supplier = workflow.getSupplier();
+                validateDraftWorkflow(supplier, workflow.getQuotationStatus(), workflow.getQuotationPrice(),
+                        workflow.getQuotationNumber(), workflow.getNegotiationPrice(),
+                        workflow.getPurchaseOrderStatus(), part.getPartNumber());
+                unitPrice = workflow.getNegotiationPrice();
+            } else {
+                ManufacturingComponentWorkflow workflow = manufacturingWorkflowRepository.findByDesignPartId(componentId)
+                        .orElseThrow(() -> new IllegalArgumentException("Complete supplier and quotation details before updating the PO."));
+                supplier = workflow.getSupplier();
+                validateDraftWorkflow(supplier, workflow.getQuotationStatus(), workflow.getQuotationPrice(),
+                        workflow.getQuotationNumber(), workflow.getNegotiationPrice(),
+                        workflow.getPurchaseOrderStatus(), part.getPartNumber());
+                unitPrice = workflow.getNegotiationPrice();
+            }
+            requireSameSupplier(documentSupplier, supplier, part.getPartNumber());
+            return line(discipline, componentId, part.getPartNumber(), part.getPartName(),
+                    project.getProjectNumber(), part.getQuantity(), unitPrice);
+        }
+
+        ElectricalPart part = electricalPartRepository.findByIdAndAssemblyProjectId(componentId, project.getId())
+                .orElseThrow(() -> new DesignResourceNotFoundException("Electrical part", componentId));
+        ElectricalModeOfPurchase expectedMode = electricalWorkflowType(workflowType);
+        if (part.getModeOfPurchase() != expectedMode
+                || part.getPartStatus() != ElectricalPartStatus.READY_TO_PURCHASE) {
+            throw new IllegalArgumentException("Only electrical parts ready for the selected workflow can be ordered.");
+        }
+        ElectricalProcurementWorkflow workflow = electricalWorkflowRepository
+                .findByElectricalPartIdAndWorkflowType(componentId, expectedMode)
+                .orElseThrow(() -> new IllegalArgumentException("Complete supplier and quotation details before updating the PO."));
+        validateDraftWorkflow(workflow.getSupplier(), workflow.getQuotationStatus(), workflow.getQuotationPrice(),
+                workflow.getQuotationNumber(), workflow.getNegotiationPrice(),
+                workflow.getPurchaseOrderStatus(), part.getPartNumber());
+        requireSameSupplier(documentSupplier, workflow.getSupplier(), part.getPartNumber());
+        return line(discipline, componentId, part.getPartNumber(), part.getPartName(),
+                project.getProjectNumber(), part.getQuantity(), workflow.getNegotiationPrice());
+    }
+
+    private void requireSameSupplier(Supplier expected, Supplier actual, String partNumber) {
+        if (expected == null || actual == null || !expected.getId().equals(actual.getId())) {
+            throw new IllegalArgumentException(
+                    partNumber + " has a different supplier and cannot be added to this purchase order.");
         }
     }
 

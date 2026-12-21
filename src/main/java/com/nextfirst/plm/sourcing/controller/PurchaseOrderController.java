@@ -11,6 +11,7 @@ import org.springframework.security.core.parameters.P;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.http.HttpStatus;
 
 import com.nextfirst.plm.sourcing.dto.PurchaseOrderCreateRequest;
+import com.nextfirst.plm.sourcing.dto.PurchaseOrderPartsUpdateRequest;
 import com.nextfirst.plm.sourcing.dto.PurchaseOrderDocumentResponse;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderDiscipline;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderFlow;
@@ -88,5 +90,17 @@ public class PurchaseOrderController {
             @RequestParam(defaultValue = "PURCHASE") PurchaseOrderFlow workflowType,
             Authentication authentication) {
         return purchaseOrderService.refresh(projectId, documentId, discipline, workflowType, authentication);
+    }
+
+    @PutMapping("/{documentId}/parts")
+    public PurchaseOrderDocumentResponse updateParts(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long documentId,
+            @RequestParam PurchaseOrderDiscipline discipline,
+            @RequestParam(defaultValue = "PURCHASE") PurchaseOrderFlow workflowType,
+            @Valid @RequestBody PurchaseOrderPartsUpdateRequest request,
+            Authentication authentication) {
+        return purchaseOrderService.updateParts(
+                projectId, documentId, discipline, workflowType, request.componentIds(), authentication);
     }
 }

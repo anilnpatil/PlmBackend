@@ -134,7 +134,18 @@ public class AdminService {
     @Transactional(readOnly = true)
     @PreAuthorize("@authorizationService.hasGlobalPermission(authentication, 'ROLES_MANAGE') or @authorizationService.hasGlobalPermission(authentication, 'USERS_MANAGE') or @authorizationService.hasAnyProjectPermission(authentication, 'PROJECT_ASSIGN')")
     public List<RoleResponse> listRoles() {
-        return roleRepository.findAll().stream().map(this::toRoleResponse).toList();
+        List<String> roleOrder = List.of(
+                "SYSTEM_ADMIN", "PROJECT_MANAGER", "MECHANICAL_DESIGNER", "ELECTRICAL_DESIGNER",
+                "PURCHASE", "SOURCING", "RECEIVING_STORE", "QUALITY",
+                "MECHANICAL_ASSEMBLY", "ELECTRICAL_ASSEMBLY", "CONTROLS");
+        return roleRepository.findAll().stream()
+                .filter(role -> roleOrder.stream()
+                        .anyMatch(code -> code.equalsIgnoreCase(role.getCode())))
+                .sorted((left, right) -> Integer.compare(
+                        roleIndex(roleOrder, left.getCode()),
+                        roleIndex(roleOrder, right.getCode())))
+                .map(this::toRoleResponse)
+                .toList();
     }
 
     @Transactional
@@ -234,6 +245,7 @@ public class AdminService {
     @PreAuthorize("@authorizationService.hasGlobalPermission(authentication, 'ROLES_MANAGE') or @authorizationService.hasAnyProjectPermission(authentication, 'PROJECT_ASSIGN')")
     public List<FunctionalAreaResponse> listFunctionalAreas() {
         return areaRepository.findAll().stream()
+                .filter(area -> !area.getCode().equalsIgnoreCase("MANUFACTURING"))
                 .map(area -> new FunctionalAreaResponse(area.getCode(), area.getName()))
                 .toList();
     }
@@ -271,6 +283,15 @@ public class AdminService {
                 .map(code -> roleRepository.findByCodeIgnoreCase(code.trim())
                         .orElseThrow(() -> new IllegalArgumentException("Unknown role code: " + code)))
                 .collect(Collectors.toSet());
+    }
+
+    private static int roleIndex(List<String> roleOrder, String code) {
+        for (int index = 0; index < roleOrder.size(); index++) {
+            if (roleOrder.get(index).equalsIgnoreCase(code)) {
+                return index;
+            }
+        }
+        return roleOrder.size();
     }
 
     private Set<FunctionalArea> resolveAreas(Set<String> codes) {

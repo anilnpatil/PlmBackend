@@ -90,6 +90,8 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                             new AuthPermission(code, code.replace('_', ' '), "PLM authorization permission")));
         }
         migrateLegacyDesignerRole();
+        migrateLegacyManufacturingRole();
+        migrateReceivingStoreAndAssemblyRoles();
         for (Map.Entry<String, Set<String>> roleDefinition : STARTER_ROLES.entrySet()) {
             var existingRole = roleRepository.findByCodeIgnoreCase(roleDefinition.getKey());
             if (existingRole.isEmpty()) {
@@ -120,14 +122,26 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                                 permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
                     }
                 }
+                if ("RECEIVING_STORE".equalsIgnoreCase(role.getCode())) {
+                    for (String code : Set.of(
+                            "RECEIVING_READ", "RECEIVING_MANAGE", "PARTS_READ",
+                            "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE",
+                            "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE")) {
+                        changed |= role.getPermissions().add(
+                                permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
+                    }
+                }
                 if ("PURCHASE".equalsIgnoreCase(role.getCode())) {
                     for (String code : Set.of("PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE")) {
                         changed |= role.getPermissions().add(
                                 permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
                     }
                 }
-                if ("MANUFACTURING".equalsIgnoreCase(role.getCode())) {
-                    for (String code : Set.of("MANUFACTURING_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_UPDATE")) {
+                if ("SOURCING".equalsIgnoreCase(role.getCode())) {
+                    for (String code : Set.of("PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE",
+                            "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_UPDATE",
+                            "SOURCING_SUPPLIER_MANAGE", "SOURCING_QUOTE_MANAGE",
+                            "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE")) {
                         changed |= role.getPermissions().add(
                                 permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
                     }
@@ -143,13 +157,16 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 }
             }
         }
+        migrateLegacyManufacturingArea();
+        migrateLegacyAssemblyArea();
         Map<String, String> areas = Map.ofEntries(
                 Map.entry("PROJECT", "Project"),
                 Map.entry("DESIGN", "Design"),
                 Map.entry("REVIEW", "Review"),
                 Map.entry("STORE", "Store"),
                 Map.entry("RECEIVING", "Receiving"),
-                Map.entry("ASSEMBLY", "Assembly"),
+                Map.entry("MECHANICAL_ASSEMBLY", "Mechanical Assembly"),
+                Map.entry("RECEIVING_STORE", "Receiving / Store"),
                 Map.entry("CONTROLS", "Controls"),
                 Map.entry("ELECTRICAL_DESIGN", "Electrical Design"),
                 Map.entry("ELECTRICAL_PURCHASE", "Electrical Purchase"),
@@ -160,7 +177,6 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 Map.entry("ELECTRICAL_ASSEMBLY", "Electrical Assembly"),
                 Map.entry("SOURCING", "Sourcing"),
                 Map.entry("PURCHASE", "Purchase"),
-                Map.entry("MANUFACTURING", "Manufacturing"),
                 Map.entry("STOCK", "Project Stock"),
                 Map.entry("QUALITY", "Quality"));
         areas.forEach((code, name) -> areaRepository.findByCodeIgnoreCase(code)
@@ -174,8 +190,8 @@ public class AuthBootstrapRunner implements ApplicationRunner {
             throw new IllegalStateException("Both PLM_BOOTSTRAP_ADMIN_EMAIL and PLM_BOOTSTRAP_ADMIN_PASSWORD must be set");
         }
         int passwordBytes = bootstrapPassword.getBytes(StandardCharsets.UTF_8).length;
-        if (bootstrapPassword.length() < 12 || passwordBytes > 72) {
-            throw new IllegalStateException("Bootstrap admin password must be at least 12 characters and no more than 72 UTF-8 bytes");
+        if (bootstrapPassword.length() < 8 || passwordBytes > 72) {
+            throw new IllegalStateException("Bootstrap admin password must be at least 8 characters and no more than 72 UTF-8 bytes");
         }
         if (userRepository.existsByEmailIgnoreCase(bootstrapEmail.trim())) {
             logger.info("Bootstrap admin already exists; no user or role changes were made");
@@ -203,10 +219,107 @@ public class AuthBootstrapRunner implements ApplicationRunner {
         }
     }
 
+    private void migrateLegacyManufacturingRole() {
+        var legacyRole = roleRepository.findByCodeIgnoreCase("MANUFACTURING");
+        if (legacyRole.isEmpty()) {
+            return;
+        }
+        var sourcingRole = roleRepository.findByCodeIgnoreCase("SOURCING");
+        if (sourcingRole.isPresent()) {
+            AuthRole sourcing = sourcingRole.get();
+            for (AuthPermission permission : legacyRole.get().getPermissions()) {
+                sourcing.getPermissions().add(permission);
+            }
+            sourcing.setName("Sourcing");
+            roleRepository.save(sourcing);
+            return;
+        }
+        AuthRole role = legacyRole.get();
+        role.setCode("SOURCING");
+        role.setName("Sourcing");
+        role.setDescription("Common sourcing role for mechanical and electrical purchasing");
+        roleRepository.save(role);
+    }
+
+    private void migrateLegacyManufacturingArea() {
+        var legacyArea = areaRepository.findByCodeIgnoreCase("MANUFACTURING");
+        if (legacyArea.isEmpty()) {
+            return;
+        }
+        if (areaRepository.findByCodeIgnoreCase("SOURCING").isPresent()) {
+            return;
+        }
+        FunctionalArea area = legacyArea.get();
+        area.setCode("SOURCING");
+        area.setName("Sourcing");
+        areaRepository.save(area);
+    }
+
+    private void migrateLegacyAssemblyArea() {
+        var legacyArea = areaRepository.findByCodeIgnoreCase("ASSEMBLY");
+        if (legacyArea.isEmpty()) {
+            return;
+        }
+        if (areaRepository.findByCodeIgnoreCase("MECHANICAL_ASSEMBLY").isPresent()) {
+            return;
+        }
+        FunctionalArea area = legacyArea.get();
+        area.setCode("MECHANICAL_ASSEMBLY");
+        area.setName("Mechanical Assembly");
+        areaRepository.save(area);
+    }
+
+    private void migrateReceivingStoreAndAssemblyRoles() {
+        var receivingStore = roleRepository.findByCodeIgnoreCase("RECEIVING_STORE");
+        if (receivingStore.isEmpty()) {
+            var receiving = roleRepository.findByCodeIgnoreCase("RECEIVING");
+            var store = roleRepository.findByCodeIgnoreCase("STORE");
+            if (receiving.isPresent() || store.isPresent()) {
+                AuthRole role = receiving.orElseGet(store::get);
+                role.setCode("RECEIVING_STORE");
+                role.setName("Receiving / Store");
+                role.setDescription("Combined receiving and store role");
+                if (store.isPresent()) {
+                    role.getPermissions().addAll(store.get().getPermissions());
+                }
+                roleRepository.save(role);
+            }
+        }
+
+        var mechanicalAssembly = roleRepository.findByCodeIgnoreCase("MECHANICAL_ASSEMBLY");
+        if (mechanicalAssembly.isEmpty()) {
+            var legacyAssembly = roleRepository.findByCodeIgnoreCase("ASSEMBLY");
+            if (legacyAssembly.isPresent()) {
+                AuthRole role = legacyAssembly.get();
+                role.setCode("MECHANICAL_ASSEMBLY");
+                role.setName("Mechanical Assembly");
+                role.setDescription("Mechanical assembly role");
+                roleRepository.save(role);
+            }
+        }
+
+        if (roleRepository.findByCodeIgnoreCase("ELECTRICAL_ASSEMBLY").isEmpty()) {
+            AuthRole role = new AuthRole();
+            role.setCode("ELECTRICAL_ASSEMBLY");
+            role.setName("Electrical Assembly");
+            role.setDescription("Electrical assembly role");
+            role.getPermissions().addAll(Set.of(
+                    "PROJECT_READ", "ELECTRICAL_READ", "ELECTRICAL_UPDATE").stream()
+                    .map(code -> permissionRepository.findByCodeIgnoreCase(code).orElseThrow())
+                    .toList());
+            roleRepository.save(role);
+        }
+    }
+
     private static String roleName(String code) {
         return switch (code) {
             case "MECHANICAL_DESIGNER" -> "Mechanical Designer";
             case "ELECTRICAL_DESIGNER" -> "Electrical Designer";
+            case "SOURCING" -> "Sourcing";
+            case "PURCHASE" -> "Purchase";
+            case "RECEIVING_STORE" -> "Receiving / Store";
+            case "MECHANICAL_ASSEMBLY" -> "Mechanical Assembly";
+            case "ELECTRICAL_ASSEMBLY" -> "Electrical Assembly";
             default -> code.replace('_', ' ');
         };
     }
@@ -223,28 +336,25 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 "PARTS_CREATE", "PARTS_READ", "PARTS_UPDATE"));
         roles.put("ELECTRICAL_DESIGNER", Set.of(
                 "PROJECT_READ", "ELECTRICAL_READ", "ELECTRICAL_UPDATE"));
-        roles.put("REVIEWER", Set.of(
-                "PROJECT_READ", "DESIGN_REVIEW", "DESIGN_APPROVE", "DESIGN_RETURN", "DESIGN_READ"));
-        roles.put("STORE", Set.of(
-                "PROJECT_READ", "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE", "PARTS_READ",
+        roles.put("PURCHASE", Set.of(
+                "PROJECT_READ", "PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE"));
+        roles.put("SOURCING", Set.of(
+                "PROJECT_READ", "SOURCING_SUPPLIER_MANAGE", "SOURCING_QUOTE_MANAGE",
+                "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE",
+                "PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE",
+                "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_UPDATE"));
+        roles.put("RECEIVING_STORE", Set.of(
+                "PROJECT_READ", "RECEIVING_READ", "RECEIVING_MANAGE", "PARTS_READ",
+                "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE",
                 "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE"));
-        roles.put("RECEIVING", Set.of(
-                "PROJECT_READ", "RECEIVING_READ", "RECEIVING_MANAGE", "PARTS_READ"));
         roles.put("QUALITY", Set.of(
                 "PROJECT_READ", "PROJECT_QUALITY_READ", "PROJECT_QUALITY_UPDATE",
                 "ELECTRICAL_QUALITY_READ", "ELECTRICAL_QUALITY_UPDATE"));
-        roles.put("ASSEMBLY", Set.of(
+        roles.put("MECHANICAL_ASSEMBLY", Set.of(
                 "PROJECT_READ", "ASSEMBLY_READ", "ASSEMBLY_PROGRESS_UPDATE", "PARTS_READ"));
+        roles.put("ELECTRICAL_ASSEMBLY", Set.of(
+                "PROJECT_READ", "ELECTRICAL_READ", "ELECTRICAL_UPDATE"));
         roles.put("CONTROLS", Set.of("PROJECT_READ", "CONTROLS_TASK_MANAGE", "CONTROLS_TASK_UPDATE"));
-        roles.put("SOURCING", Set.of(
-                "PROJECT_READ", "SOURCING_SUPPLIER_MANAGE", "SOURCING_QUOTE_MANAGE",
-                    "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE"));
-        roles.put("PURCHASE", Set.of(
-                    "PROJECT_READ", "PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE"));
-        roles.put("MANUFACTURING", Set.of(
-                "PROJECT_READ", "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_UPDATE"));
-        roles.put("PROJECT_STOCK", Set.of(
-                "PROJECT_READ", "PROJECT_STOCK_READ", "PROJECT_STOCK_UPDATE"));
         return roles;
     }
 }

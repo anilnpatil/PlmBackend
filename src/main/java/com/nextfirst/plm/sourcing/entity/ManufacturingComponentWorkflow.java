@@ -76,6 +76,9 @@ public class ManufacturingComponentWorkflow {
 
     private LocalDate partReceivingDate;
 
+    @Column(name = "store_inward_number", length = 100)
+    private String storeInwardNumber;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "part_received_status", nullable = false, length = 20)
     private PartReceivedStatus partReceivedStatus = PartReceivedStatus.NOT_RECEIVED;
@@ -115,6 +118,11 @@ public class ManufacturingComponentWorkflow {
     public void setLeadTimeDays(Integer leadTimeDays) { this.leadTimeDays = leadTimeDays; }
     public LocalDate getPartReceivingDate() { return partReceivingDate; }
     public void setPartReceivingDate(LocalDate partReceivingDate) { this.partReceivingDate = partReceivingDate; }
+    public String getStoreInwardNumber() { return storeInwardNumber; }
+    public void setStoreInwardNumber(String storeInwardNumber) {
+        this.storeInwardNumber = storeInwardNumber == null || storeInwardNumber.isBlank()
+                ? null : storeInwardNumber.trim();
+    }
     public PartReceivedStatus getPartReceivedStatus() { return partReceivedStatus; }
     public void setPartReceivedStatus(PartReceivedStatus partReceivedStatus) { this.partReceivedStatus = partReceivedStatus; }
     public QualityStatus getQualityStatus() { return qualityStatus; }

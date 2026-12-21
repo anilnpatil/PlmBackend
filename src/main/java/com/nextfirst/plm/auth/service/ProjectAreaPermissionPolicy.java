@@ -23,6 +23,11 @@ final class ProjectAreaPermissionPolicy {
             Map.entry("MANUFACTURING", new AreaPolicy(
                     Set.of("MANUFACTURING_COMPONENTS_READ"),
                     Set.of("MANUFACTURING_COMPONENTS_UPDATE"))),
+            Map.entry("SOURCING", new AreaPolicy(
+                    Set.of("PURCHASE_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_READ"),
+                    Set.of("PURCHASE_COMPONENTS_UPDATE", "MANUFACTURING_COMPONENTS_UPDATE",
+                            "SOURCING_SUPPLIER_MANAGE", "SOURCING_QUOTE_MANAGE",
+                            "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE"))),
             Map.entry("STOCK", new AreaPolicy(
                     Set.of("PROJECT_STOCK_READ", "STORE_RECEIPT_READ"),
                     Set.of("PROJECT_STOCK_UPDATE", "STORE_RECEIPT_MANAGE", "STORE_UPDATE"))),
@@ -55,7 +60,14 @@ final class ProjectAreaPermissionPolicy {
                     Set.of("CONTROLS_TASK_MANAGE", "CONTROLS_TASK_UPDATE"))),
             Map.entry("ASSEMBLY", new AreaPolicy(
                     Set.of("ASSEMBLY_READ"),
-                    Set.of("ASSEMBLY_UPDATE", "ASSEMBLY_PROGRESS_UPDATE"))));
+                    Set.of("ASSEMBLY_UPDATE", "ASSEMBLY_PROGRESS_UPDATE"))),
+            Map.entry("MECHANICAL_ASSEMBLY", new AreaPolicy(
+                    Set.of("ASSEMBLY_READ"),
+                    Set.of("ASSEMBLY_UPDATE", "ASSEMBLY_PROGRESS_UPDATE"))),
+            Map.entry("RECEIVING_STORE", new AreaPolicy(
+                    Set.of("RECEIVING_READ", "STORE_RECEIPT_READ", "ELECTRICAL_RECEIVING_READ"),
+                    Set.of("RECEIVING_MANAGE", "STORE_RECEIPT_MANAGE", "STORE_UPDATE",
+                            "ELECTRICAL_RECEIVING_UPDATE"))));
 
     private ProjectAreaPermissionPolicy() {}
 

@@ -39,6 +39,7 @@ public final class ProcurementComponentMapper {
                 workflow == null ? null : workflow.getLeadTimeDays(),
                 workflow == null ? null : workflow.getPartReceivingDate(),
                 workflow == null ? null : workflow.getPartReceivedStatus(),
+                workflow == null ? null : workflow.getStoreInwardNumber(),
                 workflow == null ? null : workflow.getQualityStatus());
     }
 
@@ -72,6 +73,7 @@ public final class ProcurementComponentMapper {
                 workflow == null ? null : workflow.getLeadTimeDays(),
                 workflow == null ? null : workflow.getPartReceivingDate(),
                 workflow == null ? null : workflow.getPartReceivedStatus(),
+                workflow == null ? null : workflow.getStoreInwardNumber(),
                 workflow == null ? null : workflow.getQualityStatus());
     }
 }

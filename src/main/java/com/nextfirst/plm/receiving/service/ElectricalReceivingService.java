@@ -80,8 +80,10 @@ public class ElectricalReceivingService {
                     ? null : LocalDate.now());
         }
         workflow.setPartReceivedStatus(request.partReceivedStatus());
+        workflow.setStoreInwardNumber(request.storeInwardNumber());
         if (request.partReceivedStatus() != PartReceivedStatus.RECEIVED) {
             workflow.setQualityStatus(QualityStatus.PENDING);
+            workflow.setStoreInwardNumber(null);
         }
         workflow = procurementRepository.save(workflow);
         auditService.record("ELECTRICAL_RECEIPT_UPDATED",

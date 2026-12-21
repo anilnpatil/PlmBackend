@@ -56,7 +56,11 @@ public class AuthorizationService {
         }
         if (functionalAreaCode != null && !assignment.getAreaAccessGrants().isEmpty()) {
             return assignment.getAreaAccessGrants().stream()
-                    .filter(grant -> grant.getArea().getCode().equalsIgnoreCase(functionalAreaCode))
+                    .filter(grant -> grant.getArea().getCode().equalsIgnoreCase(functionalAreaCode)
+                            || ("MANUFACTURING".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("SOURCING"))
+                            || ("SOURCING".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("MANUFACTURING")))
                     .anyMatch(grant -> ProjectAreaPermissionPolicy.supports(
                             functionalAreaCode, permissionCode, grant.getAccessLevel()));
         }
