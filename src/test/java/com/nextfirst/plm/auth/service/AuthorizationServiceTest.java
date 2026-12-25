@@ -157,6 +157,94 @@ class AuthorizationServiceTest {
     }
 
     @Test
+    void commonPurchaseAndSourcingAreasCoverBothDisciplines() {
+        ProjectAssignment commonPurchase = new ProjectAssignment();
+        commonPurchase.setUser(user);
+        addAreaGrant(commonPurchase, "PURCHASE", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(70L, 14L)).thenReturn(Optional.of(commonPurchase));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 70L, "PURCHASE_COMPONENTS_READ", "ELECTRICAL_PURCHASE"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 70L, "PURCHASE_COMPONENTS_UPDATE", "ELECTRICAL_PURCHASE"));
+
+        ProjectAssignment commonPurchaseReadWrite = new ProjectAssignment();
+        commonPurchaseReadWrite.setUser(user);
+        addAreaGrant(commonPurchaseReadWrite, "PURCHASE", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findByProjectIdAndUserId(74L, 14L))
+                .thenReturn(Optional.of(commonPurchaseReadWrite));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 74L, "PURCHASE_COMPONENTS_UPDATE", "ELECTRICAL_PURCHASE"));
+
+        ProjectAssignment electricalPurchase = new ProjectAssignment();
+        electricalPurchase.setUser(user);
+        addAreaGrant(electricalPurchase, "ELECTRICAL_PURCHASE", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(71L, 14L)).thenReturn(Optional.of(electricalPurchase));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 71L, "PURCHASE_COMPONENTS_READ", "ELECTRICAL_PURCHASE"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 71L, "PURCHASE_COMPONENTS_READ", "PURCHASE"));
+
+        ProjectAssignment commonSourcing = new ProjectAssignment();
+        commonSourcing.setUser(user);
+        addAreaGrant(commonSourcing, "SOURCING", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(72L, 14L)).thenReturn(Optional.of(commonSourcing));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 72L, "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 72L, "MANUFACTURING_COMPONENTS_READ", "ELECTRICAL_MANUFACTURING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 72L, "MANUFACTURING_COMPONENTS_UPDATE", "MANUFACTURING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 72L, "MANUFACTURING_COMPONENTS_UPDATE", "ELECTRICAL_MANUFACTURING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 72L, "PURCHASE_COMPONENTS_READ", "PURCHASE"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 72L, "PURCHASE_COMPONENTS_READ", "ELECTRICAL_PURCHASE"));
+
+        ProjectAssignment commonSourcingReadWrite = new ProjectAssignment();
+        commonSourcingReadWrite.setUser(user);
+        addAreaGrant(commonSourcingReadWrite, "SOURCING", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findByProjectIdAndUserId(75L, 14L))
+                .thenReturn(Optional.of(commonSourcingReadWrite));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 75L, "MANUFACTURING_COMPONENTS_UPDATE", "MANUFACTURING"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 75L, "MANUFACTURING_COMPONENTS_UPDATE", "ELECTRICAL_MANUFACTURING"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 75L, "SOURCING_QUOTE_MANAGE", "MANUFACTURING"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 75L, "SOURCING_QUOTE_MANAGE", "ELECTRICAL_MANUFACTURING"));
+
+        ProjectAssignment electricalSourcing = new ProjectAssignment();
+        electricalSourcing.setUser(user);
+        addAreaGrant(electricalSourcing, "ELECTRICAL_MANUFACTURING", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(73L, 14L)).thenReturn(Optional.of(electricalSourcing));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 73L, "MANUFACTURING_COMPONENTS_READ", "ELECTRICAL_MANUFACTURING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 73L, "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 73L, "MANUFACTURING_COMPONENTS_UPDATE", "ELECTRICAL_MANUFACTURING"));
+
+        ProjectAssignment electricalSourcingReadWrite = new ProjectAssignment();
+        electricalSourcingReadWrite.setUser(user);
+        addAreaGrant(electricalSourcingReadWrite, "ELECTRICAL_MANUFACTURING", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findByProjectIdAndUserId(74L, 14L))
+                .thenReturn(Optional.of(electricalSourcingReadWrite));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 74L, "SOURCING_QUOTE_MANAGE", "ELECTRICAL_MANUFACTURING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 74L, "SOURCING_QUOTE_MANAGE", "MANUFACTURING"));
+    }
+
+    @Test
     void electricalReceivingAndQualityPermissionsAreIsolatedByArea() {
         AuthRole store = roleWithPermission("STORE", "ELECTRICAL_RECEIVING_READ");
         store.getPermissions().add(new AuthPermission("ELECTRICAL_RECEIVING_UPDATE", "Receiving update", ""));
@@ -187,6 +275,89 @@ class AuthorizationServiceTest {
                 authentication, 68L, "ELECTRICAL_QUALITY_UPDATE", "ELECTRICAL_QUALITY"));
         assertFalse(authorizationService.hasProjectPermission(
                 authentication, 68L, "ELECTRICAL_RECEIVING_UPDATE", "ELECTRICAL_RECEIVING"));
+    }
+
+    @Test
+    void combinedReceivingStoreReadOnlyAccessAllowsReceivingButNotUpdates() {
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setUser(user);
+        addAreaGrant(assignment, "RECEIVING_STORE", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(69L, 14L)).thenReturn(Optional.of(assignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 69L, "RECEIVING_READ", "RECEIVING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 69L, "RECEIVING_MANAGE", "RECEIVING"));
+    }
+
+    @Test
+    void commonStockReadOnlyAccessCoversBothDisciplinesButDoesNotAllowUpdates() {
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setUser(user);
+        addAreaGrant(assignment, "STOCK", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(78L, 14L)).thenReturn(Optional.of(assignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 78L, "PROJECT_STOCK_READ", "STOCK"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 78L, "PROJECT_STOCK_UPDATE", "STOCK"));
+    }
+
+    @Test
+    void electricalDesignAccessDoesNotGrantProjectStockRead() {
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setUser(user);
+        addAreaGrant(assignment, "ELECTRICAL_DESIGN", AreaAccessLevel.READ_WRITE);
+        when(assignmentRepository.findByProjectIdAndUserId(79L, 14L)).thenReturn(Optional.of(assignment));
+
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 79L, "PROJECT_STOCK_READ", "STOCK"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 79L, "PROJECT_STOCK_UPDATE", "STOCK"));
+    }
+
+    @Test
+    void legacyElectricalStockGrantMapsToTheCommonStockArea() {
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setUser(user);
+        addAreaGrant(assignment, "ELECTRICAL_STOCK", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(80L, 14L)).thenReturn(Optional.of(assignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 80L, "PROJECT_STOCK_READ", "STOCK"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 80L, "PROJECT_STOCK_UPDATE", "STOCK"));
+    }
+
+    @Test
+    void mechanicalAssemblyReadOnlyGrantAllowsProgressReadButNotUpdates() {
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setUser(user);
+        addAreaGrant(assignment, "MECHANICAL_ASSEMBLY", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(77L, 14L)).thenReturn(Optional.of(assignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 77L, "ASSEMBLY_READ", "ASSEMBLY"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 77L, "ASSEMBLY_PROGRESS_UPDATE", "ASSEMBLY"));
+    }
+
+    @Test
+    void mechanicalAndElectricalQualityAreasGrantReadOnlyQualityAccess() {
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setUser(user);
+        addAreaGrant(assignment, "QUALITY", AreaAccessLevel.READ_ONLY);
+        addAreaGrant(assignment, "ELECTRICAL_QUALITY", AreaAccessLevel.READ_ONLY);
+        when(assignmentRepository.findByProjectIdAndUserId(76L, 14L)).thenReturn(Optional.of(assignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 76L, "PROJECT_QUALITY_READ", "QUALITY"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 76L, "PROJECT_QUALITY_UPDATE", "QUALITY"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 76L, "ELECTRICAL_QUALITY_READ", "ELECTRICAL_QUALITY"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 76L, "ELECTRICAL_QUALITY_UPDATE", "ELECTRICAL_QUALITY"));
     }
 
     @Test
@@ -228,6 +399,22 @@ class AuthorizationServiceTest {
                 authentication, 62L, "PURCHASE_COMPONENTS_UPDATE", "PURCHASE"));
         assertFalse(authorizationService.hasProjectPermission(
                 authentication, 62L, "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING"));
+    }
+
+    @Test
+    void legacySourcingFunctionalAreaAllowsBothSourcingWorkflows() {
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setUser(user);
+        assignment.getRoles().add(roleWithPermission("PROJECT_MANAGER", "PROJECT_READ"));
+        assignment.getFunctionalAreas().add(new FunctionalArea("SOURCING", "Sourcing"));
+        when(assignmentRepository.findByProjectIdAndUserId(63L, 14L)).thenReturn(Optional.of(assignment));
+
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 63L, "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING"));
+        assertFalse(authorizationService.hasProjectPermission(
+                authentication, 63L, "MANUFACTURING_COMPONENTS_UPDATE", "MANUFACTURING"));
+        assertTrue(authorizationService.hasProjectPermission(
+                authentication, 63L, "MANUFACTURING_COMPONENTS_READ", "ELECTRICAL_MANUFACTURING"));
     }
 
     private void addAreaGrant(ProjectAssignment assignment, String code, AreaAccessLevel level) {

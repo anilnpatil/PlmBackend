@@ -146,6 +146,10 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                                 permissionRepository.findByCodeIgnoreCase(code).orElseThrow());
                     }
                 }
+                if ("SUPPLIERS".equalsIgnoreCase(role.getCode())) {
+                    changed |= role.getPermissions().add(
+                            permissionRepository.findByCodeIgnoreCase("SOURCING_SUPPLIER_MANAGE").orElseThrow());
+                }
                 if ("QUALITY".equalsIgnoreCase(role.getCode())) {
                     for (String code : Set.of("PROJECT_QUALITY_READ", "PROJECT_QUALITY_UPDATE")) {
                         changed |= role.getPermissions().add(
@@ -161,7 +165,7 @@ public class AuthBootstrapRunner implements ApplicationRunner {
         migrateLegacyAssemblyArea();
         Map<String, String> areas = Map.ofEntries(
                 Map.entry("PROJECT", "Project"),
-                Map.entry("DESIGN", "Design"),
+                Map.entry("DESIGN", "Mechanical Design"),
                 Map.entry("REVIEW", "Review"),
                 Map.entry("STORE", "Store"),
                 Map.entry("RECEIVING", "Receiving"),
@@ -172,15 +176,23 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 Map.entry("ELECTRICAL_PURCHASE", "Electrical Purchase"),
                 Map.entry("ELECTRICAL_RECEIVING", "Electrical Receiving"),
                 Map.entry("ELECTRICAL_QUALITY", "Electrical Quality"),
-                Map.entry("ELECTRICAL_MANUFACTURING", "Electrical Manufacturing"),
-                Map.entry("ELECTRICAL_STOCK", "Electrical Stock"),
+                Map.entry("ELECTRICAL_MANUFACTURING", "Electrical Sourcing"),
                 Map.entry("ELECTRICAL_ASSEMBLY", "Electrical Assembly"),
+                Map.entry("FAT", "FAT"),
+                Map.entry("SAT", "SAT"),
                 Map.entry("SOURCING", "Sourcing"),
                 Map.entry("PURCHASE", "Purchase"),
                 Map.entry("STOCK", "Project Stock"),
-                Map.entry("QUALITY", "Quality"));
-        areas.forEach((code, name) -> areaRepository.findByCodeIgnoreCase(code)
-                .orElseGet(() -> areaRepository.save(new FunctionalArea(code, name))));
+                Map.entry("QUALITY", "Mechanical Quality"));
+        areas.forEach((code, name) -> {
+            var existingArea = areaRepository.findByCodeIgnoreCase(code);
+            if (existingArea.isEmpty()) {
+                areaRepository.save(new FunctionalArea(code, name));
+            } else if (!name.equals(existingArea.get().getName())) {
+                existingArea.get().setName(name);
+                areaRepository.save(existingArea.get());
+            }
+        });
 
         if (bootstrapEmail.isBlank() && bootstrapPassword.isBlank()) {
             logger.warn("No bootstrap admin configured; set PLM_BOOTSTRAP_ADMIN_EMAIL and PLM_BOOTSTRAP_ADMIN_PASSWORD to provision the first administrator");
@@ -231,13 +243,14 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 sourcing.getPermissions().add(permission);
             }
             sourcing.setName("Sourcing");
+            sourcing.setDescription("Common sourcing role for Mechanical and Electrical workflows");
             roleRepository.save(sourcing);
             return;
         }
         AuthRole role = legacyRole.get();
         role.setCode("SOURCING");
         role.setName("Sourcing");
-        role.setDescription("Common sourcing role for mechanical and electrical purchasing");
+        role.setDescription("Common sourcing role for Mechanical and Electrical workflows");
         roleRepository.save(role);
     }
 
@@ -316,6 +329,7 @@ public class AuthBootstrapRunner implements ApplicationRunner {
             case "MECHANICAL_DESIGNER" -> "Mechanical Designer";
             case "ELECTRICAL_DESIGNER" -> "Electrical Designer";
             case "SOURCING" -> "Sourcing";
+            case "SUPPLIERS" -> "Suppliers";
             case "PURCHASE" -> "Purchase";
             case "RECEIVING_STORE" -> "Receiving / Store";
             case "MECHANICAL_ASSEMBLY" -> "Mechanical Assembly";
@@ -343,6 +357,7 @@ public class AuthBootstrapRunner implements ApplicationRunner {
                 "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE",
                 "PURCHASE_COMPONENTS_READ", "PURCHASE_COMPONENTS_UPDATE",
                 "MANUFACTURING_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_UPDATE"));
+        roles.put("SUPPLIERS", Set.of("SOURCING_SUPPLIER_MANAGE"));
         roles.put("RECEIVING_STORE", Set.of(
                 "PROJECT_READ", "RECEIVING_READ", "RECEIVING_MANAGE", "PARTS_READ",
                 "STORE_RECEIPT_READ", "STORE_RECEIPT_MANAGE", "STORE_UPDATE",

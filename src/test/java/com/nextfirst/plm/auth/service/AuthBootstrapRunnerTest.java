@@ -46,6 +46,9 @@ class AuthBootstrapRunnerTest {
         storeRole.setCode("STORE");
         storeRole.getPermissions().add(new AuthPermission("PROJECT_READ", "Project read", ""));
         roles.put("STORE", storeRole);
+        AuthRole suppliersRole = new AuthRole();
+        suppliersRole.setCode("SUPPLIERS");
+        roles.put("SUPPLIERS", suppliersRole);
         when(roleRepository.findByCodeIgnoreCase(anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(
                         roles.get(invocation.<String>getArgument(0).toUpperCase())));
@@ -67,6 +70,10 @@ class AuthBootstrapRunnerTest {
         });
 
         Map<String, FunctionalArea> areas = new HashMap<>();
+        areas.put("DESIGN", new FunctionalArea("DESIGN", "Design"));
+        areas.put("QUALITY", new FunctionalArea("QUALITY", "Quality"));
+        areas.put("ELECTRICAL_MANUFACTURING",
+                new FunctionalArea("ELECTRICAL_MANUFACTURING", "Electrical Manufacturing"));
         when(areaRepository.findByCodeIgnoreCase(anyString()))
                 .thenAnswer(invocation -> Optional.ofNullable(
                         areas.get(invocation.<String>getArgument(0).toUpperCase())));
@@ -84,6 +91,8 @@ class AuthBootstrapRunnerTest {
         assertFalse(roles.containsKey("DESIGNER"));
         assertTrue(roles.containsKey("MECHANICAL_DESIGNER"));
         assertTrue(roles.containsKey("ELECTRICAL_DESIGNER"));
+        assertTrue(roles.containsKey("SUPPLIERS"));
+        assertTrue(permissionCodes(roles.get("SUPPLIERS")).contains("SOURCING_SUPPLIER_MANAGE"));
         assertTrue(roles.containsKey("QUALITY"));
         assertTrue(permissionCodes(roles.get("RECEIVING_STORE")).containsAll(Set.of(
                 "ELECTRICAL_RECEIVING_READ", "ELECTRICAL_RECEIVING_UPDATE")));
@@ -106,11 +115,17 @@ class AuthBootstrapRunnerTest {
                 "ELECTRICAL_RECEIVING",
                 "ELECTRICAL_QUALITY",
                 "ELECTRICAL_MANUFACTURING",
-                "ELECTRICAL_STOCK",
                 "ELECTRICAL_ASSEMBLY"),
                 areas.keySet().stream()
                         .filter(code -> code.startsWith("ELECTRICAL_"))
                         .collect(Collectors.toSet()));
+        assertEquals("Mechanical Design", areas.get("DESIGN").getName());
+        assertEquals("Mechanical Quality", areas.get("QUALITY").getName());
+        assertEquals("Electrical Quality", areas.get("ELECTRICAL_QUALITY").getName());
+        assertEquals("Electrical Sourcing", areas.get("ELECTRICAL_MANUFACTURING").getName());
+        assertEquals("Sourcing", areas.get("SOURCING").getName());
+        assertEquals("FAT", areas.get("FAT").getName());
+        assertEquals("SAT", areas.get("SAT").getName());
     }
 
     private Set<String> permissionCodes(AuthRole role) {

@@ -136,7 +136,7 @@ public class AdminService {
     public List<RoleResponse> listRoles() {
         List<String> roleOrder = List.of(
                 "SYSTEM_ADMIN", "PROJECT_MANAGER", "MECHANICAL_DESIGNER", "ELECTRICAL_DESIGNER",
-                "PURCHASE", "SOURCING", "RECEIVING_STORE", "QUALITY",
+                "PURCHASE", "SOURCING", "SUPPLIERS", "RECEIVING_STORE", "QUALITY",
                 "MECHANICAL_ASSEMBLY", "ELECTRICAL_ASSEMBLY", "CONTROLS");
         return roleRepository.findAll().stream()
                 .filter(role -> roleOrder.stream()
@@ -366,9 +366,10 @@ public class AdminService {
     private ProjectAssignmentResponse toAssignmentResponse(ProjectAssignment assignment) {
         Set<String> functionalAreas = assignment.getFunctionalAreas().stream()
                 .map(FunctionalArea::getCode)
+                .map(this::canonicalAreaCode)
                 .collect(Collectors.toCollection(TreeSet::new));
         assignment.getAreaAccessGrants().stream()
-                .map(grant -> grant.getArea().getCode())
+                .map(grant -> canonicalAreaCode(grant.getArea().getCode()))
                 .forEach(functionalAreas::add);
         return new ProjectAssignmentResponse(
                 assignment.getUser().getId(),
@@ -382,9 +383,9 @@ public class AdminService {
     }
 
     private Map<String, String> toAreaAccess(ProjectAssignment assignment) {
-        Map<String, String> access = new TreeMap<>();
+        Map<String, String> access = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         assignment.getAreaAccessGrants().forEach(grant ->
-                access.put(grant.getArea().getCode(), grant.getAccessLevel().name()));
+                addAreaAccess(access, grant.getArea().getCode(), grant.getAccessLevel()));
         if (!access.isEmpty()) {
             return access;
         }
@@ -394,13 +395,28 @@ public class AdminService {
                 .collect(Collectors.toSet());
         for (FunctionalArea area : assignment.getFunctionalAreas()) {
             if (ProjectAreaPermissionPolicy.hasWritePermission(permissions, area.getCode())) {
-                access.put(area.getCode(), AreaAccessLevel.READ_WRITE.name());
+                addAreaAccess(access, area.getCode(), AreaAccessLevel.READ_WRITE);
             } else if (ProjectAreaPermissionPolicy.hasReadPermission(permissions, area.getCode())
                     || permissions.contains("PROJECT_READ")) {
-                access.put(area.getCode(), AreaAccessLevel.READ_ONLY.name());
+                addAreaAccess(access, area.getCode(), AreaAccessLevel.READ_ONLY);
             }
         }
         return access;
+    }
+
+    private void addAreaAccess(Map<String, String> access, String areaCode, AreaAccessLevel accessLevel) {
+        access.merge(canonicalAreaCode(areaCode), accessLevel.name(), (current, incoming) ->
+                AreaAccessLevel.READ_WRITE.name().equals(current)
+                        || AreaAccessLevel.READ_WRITE.name().equals(incoming)
+                                ? AreaAccessLevel.READ_WRITE.name()
+                                : AreaAccessLevel.READ_ONLY.name());
+    }
+
+    private String canonicalAreaCode(String areaCode) {
+        if ("ELECTRICAL_STOCK".equalsIgnoreCase(areaCode)) {
+            return "STOCK";
+        }
+        return "MANUFACTURING".equalsIgnoreCase(areaCode) ? "SOURCING" : areaCode;
     }
 
     private Set<String> sorted(Set<String> values) {

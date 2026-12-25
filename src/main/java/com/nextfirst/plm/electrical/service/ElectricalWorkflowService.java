@@ -75,14 +75,14 @@ public class ElectricalWorkflowService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PURCHASE_COMPONENTS_READ', 'PURCHASE')")
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PURCHASE_COMPONENTS_READ', 'ELECTRICAL_PURCHASE')")
     public List<ElectricalProcurementComponentResponse> purchaseComponents(
             @P("projectId") Long projectId, Authentication authentication) {
         return procurementComponents(projectId, ElectricalModeOfPurchase.PURCHASE);
     }
 
     @Transactional
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PURCHASE_COMPONENTS_UPDATE', 'PURCHASE')")
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PURCHASE_COMPONENTS_UPDATE', 'ELECTRICAL_PURCHASE')")
     public ElectricalProcurementComponentResponse updatePurchaseComponent(
             @P("projectId") Long projectId,
             Long electricalPartId,
@@ -94,14 +94,14 @@ public class ElectricalWorkflowService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'MANUFACTURING_COMPONENTS_READ', 'MANUFACTURING')")
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'MANUFACTURING_COMPONENTS_READ', 'ELECTRICAL_MANUFACTURING')")
     public List<ElectricalProcurementComponentResponse> manufacturingComponents(
             @P("projectId") Long projectId, Authentication authentication) {
         return procurementComponents(projectId, ElectricalModeOfPurchase.MANUFACTURE);
     }
 
     @Transactional
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'MANUFACTURING_COMPONENTS_UPDATE', 'MANUFACTURING')")
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'MANUFACTURING_COMPONENTS_UPDATE', 'ELECTRICAL_MANUFACTURING')")
     public ElectricalProcurementComponentResponse updateManufacturingComponent(
             @P("projectId") Long projectId,
             Long electricalPartId,
@@ -113,7 +113,7 @@ public class ElectricalWorkflowService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_READ', 'ELECTRICAL_STOCK')")
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PROJECT_STOCK_READ', 'STOCK')")
     public List<ElectricalStockComponentResponse> stockComponents(
             @P("projectId") Long projectId, Authentication authentication) {
         requireProject(projectId);
@@ -129,7 +129,7 @@ public class ElectricalWorkflowService {
     }
 
     @Transactional
-    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_STOCK')")
+    @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'PROJECT_STOCK_UPDATE', 'STOCK')")
     public ElectricalStockComponentResponse updateStock(
             @P("projectId") Long projectId,
             Long electricalPartId,

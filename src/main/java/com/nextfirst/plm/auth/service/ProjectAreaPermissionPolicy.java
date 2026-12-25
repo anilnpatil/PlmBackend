@@ -10,6 +10,9 @@ final class ProjectAreaPermissionPolicy {
     private static final AreaPolicy ELECTRICAL_POLICY = new AreaPolicy(
             Set.of("ELECTRICAL_READ"),
             Set.of("ELECTRICAL_UPDATE"));
+    private static final AreaPolicy PROJECT_STOCK_POLICY = new AreaPolicy(
+            Set.of("PROJECT_STOCK_READ", "STORE_RECEIPT_READ"),
+            Set.of("PROJECT_STOCK_UPDATE", "STORE_RECEIPT_MANAGE", "STORE_UPDATE"));
 
     private static final Map<String, AreaPolicy> POLICIES = Map.ofEntries(
             Map.entry("DESIGN", new AreaPolicy(
@@ -22,15 +25,14 @@ final class ProjectAreaPermissionPolicy {
                             "SOURCING_QUOTE_MANAGE", "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE"))),
             Map.entry("MANUFACTURING", new AreaPolicy(
                     Set.of("MANUFACTURING_COMPONENTS_READ"),
-                    Set.of("MANUFACTURING_COMPONENTS_UPDATE"))),
+                    Set.of("MANUFACTURING_COMPONENTS_UPDATE", "SOURCING_SUPPLIER_MANAGE",
+                            "SOURCING_QUOTE_MANAGE", "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE"))),
             Map.entry("SOURCING", new AreaPolicy(
-                    Set.of("PURCHASE_COMPONENTS_READ", "MANUFACTURING_COMPONENTS_READ"),
-                    Set.of("PURCHASE_COMPONENTS_UPDATE", "MANUFACTURING_COMPONENTS_UPDATE",
+                    Set.of("MANUFACTURING_COMPONENTS_READ"),
+                    Set.of("MANUFACTURING_COMPONENTS_UPDATE",
                             "SOURCING_SUPPLIER_MANAGE", "SOURCING_QUOTE_MANAGE",
                             "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE"))),
-            Map.entry("STOCK", new AreaPolicy(
-                    Set.of("PROJECT_STOCK_READ", "STORE_RECEIPT_READ"),
-                    Set.of("PROJECT_STOCK_UPDATE", "STORE_RECEIPT_MANAGE", "STORE_UPDATE"))),
+            Map.entry("STOCK", PROJECT_STOCK_POLICY),
             Map.entry("STORE", new AreaPolicy(
                     Set.of("STORE_RECEIPT_READ"),
                     Set.of("STORE_RECEIPT_MANAGE", "STORE_UPDATE"))),
@@ -52,8 +54,9 @@ final class ProjectAreaPermissionPolicy {
                     Set.of("ELECTRICAL_QUALITY_UPDATE"))),
             Map.entry("ELECTRICAL_MANUFACTURING", new AreaPolicy(
                     Set.of("MANUFACTURING_COMPONENTS_READ"),
-                    Set.of("MANUFACTURING_COMPONENTS_UPDATE"))),
-            Map.entry("ELECTRICAL_STOCK", ELECTRICAL_POLICY),
+                    Set.of("MANUFACTURING_COMPONENTS_UPDATE", "SOURCING_SUPPLIER_MANAGE",
+                            "SOURCING_QUOTE_MANAGE", "SOURCING_COST_MANAGE", "SOURCING_PURCHASE_MANAGE"))),
+            Map.entry("ELECTRICAL_STOCK", PROJECT_STOCK_POLICY),
             Map.entry("ELECTRICAL_ASSEMBLY", ELECTRICAL_POLICY),
             Map.entry("CONTROLS", new AreaPolicy(
                     Set.of("CONTROLS_TASK_READ"),

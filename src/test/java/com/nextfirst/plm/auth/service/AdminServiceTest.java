@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -15,6 +16,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.nextfirst.plm.auth.entity.AuthRole;
 import com.nextfirst.plm.auth.entity.AreaAccessLevel;
 import com.nextfirst.plm.auth.entity.AuthUser;
 import com.nextfirst.plm.auth.entity.FunctionalArea;
@@ -96,5 +98,73 @@ class AdminServiceTest {
         assertEquals(1, assignment.getAreaAccessGrants().size());
         assertSame(existingGrant, assignment.getAreaAccessGrants().iterator().next());
         assertEquals(AreaAccessLevel.READ_WRITE, existingGrant.getAccessLevel());
+    }
+
+    @Test
+    void reportsLegacyElectricalStockGrantAsCommonProjectStockAccess() {
+        Long projectId = 52L;
+        Projects project = new Projects();
+        AuthUser user = new AuthUser();
+        user.setEmail("stock-user@example.com");
+        user.setFullName("Stock User");
+        ReflectionTestUtils.setField(user, "id", 15L);
+
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setProject(project);
+        assignment.setUser(user);
+        ProjectAreaAccess legacyGrant = new ProjectAreaAccess();
+        legacyGrant.setAssignment(assignment);
+        legacyGrant.setArea(new FunctionalArea("ELECTRICAL_STOCK", "Electrical Stock"));
+        legacyGrant.setAccessLevel(AreaAccessLevel.READ_ONLY);
+        assignment.getAreaAccessGrants().add(legacyGrant);
+
+        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        when(assignmentRepository.findByProjectIdOrderByUserFullName(projectId)).thenReturn(List.of(assignment));
+
+        var result = adminService.listAssignments(projectId).getFirst();
+
+        assertEquals(Map.of("STOCK", "READ_ONLY"), result.areaAccess());
+        assertEquals(Set.of("STOCK"), result.functionalAreas());
+    }
+
+    @Test
+    void reportsLegacyManufacturingGrantAsSourcingAccess() {
+        Long projectId = 53L;
+        Projects project = new Projects();
+        AuthUser user = new AuthUser();
+        user.setEmail("sourcing-user@example.com");
+        user.setFullName("Sourcing User");
+        ReflectionTestUtils.setField(user, "id", 16L);
+
+        ProjectAssignment assignment = new ProjectAssignment();
+        assignment.setProject(project);
+        assignment.setUser(user);
+        ProjectAreaAccess legacyGrant = new ProjectAreaAccess();
+        legacyGrant.setAssignment(assignment);
+        legacyGrant.setArea(new FunctionalArea("MANUFACTURING", "Manufacturing"));
+        legacyGrant.setAccessLevel(AreaAccessLevel.READ_ONLY);
+        assignment.getAreaAccessGrants().add(legacyGrant);
+
+        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        when(assignmentRepository.findByProjectIdOrderByUserFullName(projectId)).thenReturn(List.of(assignment));
+
+        var result = adminService.listAssignments(projectId).getFirst();
+
+        assertEquals(Map.of("SOURCING", "READ_ONLY"), result.areaAccess());
+        assertEquals(Set.of("SOURCING"), result.functionalAreas());
+    }
+
+    @Test
+    void includesSuppliersRoleInAvailableRolesForUserAssignment() {
+        AuthRole suppliers = new AuthRole();
+        suppliers.setCode("SUPPLIERS");
+        suppliers.setName("Suppliers");
+        AuthRole sourcing = new AuthRole();
+        sourcing.setCode("SOURCING");
+        sourcing.setName("Sourcing");
+        when(roleRepository.findAll()).thenReturn(List.of(suppliers, sourcing));
+
+        assertEquals(List.of("SOURCING", "SUPPLIERS"),
+                adminService.listRoles().stream().map(role -> role.code()).toList());
     }
 }

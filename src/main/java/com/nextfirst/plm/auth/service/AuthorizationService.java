@@ -57,21 +57,28 @@ public class AuthorizationService {
         if (functionalAreaCode != null && !assignment.getAreaAccessGrants().isEmpty()) {
             return assignment.getAreaAccessGrants().stream()
                     .filter(grant -> grant.getArea().getCode().equalsIgnoreCase(functionalAreaCode)
-                            || ("MANUFACTURING".equalsIgnoreCase(functionalAreaCode)
-                                && grant.getArea().getCode().equalsIgnoreCase("SOURCING"))
-                            || ("SOURCING".equalsIgnoreCase(functionalAreaCode)
-                                && grant.getArea().getCode().equalsIgnoreCase("MANUFACTURING")))
+                            || isSourcingAreaAlias(functionalAreaCode, grant.getArea().getCode())
+                            || ("RECEIVING".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("RECEIVING_STORE"))
+                            || ("ELECTRICAL_PURCHASE".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("PURCHASE"))
+                            || ("STOCK".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("ELECTRICAL_STOCK"))
+                            || ("ELECTRICAL_STOCK".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("STOCK"))
+                            || ("ASSEMBLY".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("MECHANICAL_ASSEMBLY"))
+                            || ("MECHANICAL_ASSEMBLY".equalsIgnoreCase(functionalAreaCode)
+                                && grant.getArea().getCode().equalsIgnoreCase("ASSEMBLY")))
                     .anyMatch(grant -> ProjectAreaPermissionPolicy.supports(
                             functionalAreaCode, permissionCode, grant.getAccessLevel()));
         }
         if (hasPermission(assignment.getRoles(), permissionCode)) {
-            return functionalAreaCode == null || assignment.getFunctionalAreas().stream()
-                    .anyMatch(area -> area.getCode().equalsIgnoreCase(functionalAreaCode));
+            return functionalAreaCode == null || hasAssignedArea(assignment, functionalAreaCode);
         }
         return functionalAreaCode != null
                 && hasPermission(assignment.getRoles(), "PROJECT_READ")
-                && assignment.getFunctionalAreas().stream()
-                        .anyMatch(area -> area.getCode().equalsIgnoreCase(functionalAreaCode))
+                && hasAssignedArea(assignment, functionalAreaCode)
                 && ProjectAreaPermissionPolicy.supports(
                         functionalAreaCode, permissionCode, AreaAccessLevel.READ_ONLY);
     }
@@ -121,5 +128,23 @@ public class AuthorizationService {
                 .flatMap(role -> role.getPermissions().stream())
                 .map(AuthPermission::getCode)
                 .anyMatch(code -> code.equalsIgnoreCase(permissionCode));
+    }
+
+    private boolean hasAssignedArea(ProjectAssignment assignment, String functionalAreaCode) {
+        return assignment.getFunctionalAreas().stream()
+                .anyMatch(area -> area.getCode().equalsIgnoreCase(functionalAreaCode)
+                        || isSourcingAreaAlias(functionalAreaCode, area.getCode())
+                        || ("STOCK".equalsIgnoreCase(functionalAreaCode)
+                            && area.getCode().equalsIgnoreCase("ELECTRICAL_STOCK"))
+                        || ("ELECTRICAL_STOCK".equalsIgnoreCase(functionalAreaCode)
+                            && area.getCode().equalsIgnoreCase("STOCK")));
+    }
+
+    private static boolean isSourcingAreaAlias(String requestedAreaCode, String assignedAreaCode) {
+        return ("SOURCING".equalsIgnoreCase(assignedAreaCode)
+                    && ("MANUFACTURING".equalsIgnoreCase(requestedAreaCode)
+                        || "ELECTRICAL_MANUFACTURING".equalsIgnoreCase(requestedAreaCode)))
+                || ("SOURCING".equalsIgnoreCase(requestedAreaCode)
+                    && "MANUFACTURING".equalsIgnoreCase(assignedAreaCode));
     }
 }
