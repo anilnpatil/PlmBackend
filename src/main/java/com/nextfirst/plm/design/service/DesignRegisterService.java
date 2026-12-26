@@ -44,6 +44,7 @@ public class DesignRegisterService {
     private final ProjectRepository projectRepository;
     private final AuthorizationService authorizationService;
     private final AuthAuditService auditService;
+    private final DesignPartEditRequestService editRequestService;
 
     public DesignRegisterService(
             DesignMainAssemblyRepository mainAssemblyRepository,
@@ -51,13 +52,15 @@ public class DesignRegisterService {
             DesignPartsRepository partsRepository,
             ProjectRepository projectRepository,
             AuthorizationService authorizationService,
-            AuthAuditService auditService) {
+            AuthAuditService auditService,
+            DesignPartEditRequestService editRequestService) {
         this.mainAssemblyRepository = mainAssemblyRepository;
         this.subAssemblyRepository = subAssemblyRepository;
         this.partsRepository = partsRepository;
         this.projectRepository = projectRepository;
         this.authorizationService = authorizationService;
         this.auditService = auditService;
+        this.editRequestService = editRequestService;
     }
 
     @Transactional(readOnly = true)
@@ -262,9 +265,6 @@ public class DesignRegisterService {
         ModeOfPurchase requestedMode = request.modeOfPurchase() == null
                 ? (part.getModeOfPurchase() == null ? ModeOfPurchase.PURCHASE : part.getModeOfPurchase())
                 : request.modeOfPurchase();
-        if (requestedMode != ModeOfPurchase.STOCK) {
-            requireAdminForReadyPart(part, authentication);
-        }
 
         String number = request.partNumber().trim();
         boolean numberChanged = !part.getPartNumber().equalsIgnoreCase(number);
@@ -283,6 +283,7 @@ public class DesignRegisterService {
         ModeOfPurchase nextMode = request.modeOfPurchase() == null
                 ? (part.getModeOfPurchase() == null ? ModeOfPurchase.PURCHASE : part.getModeOfPurchase())
                 : request.modeOfPurchase();
+        editRequestService.consumeApprovedEdit(part, authentication, nextMode);
         PartStatus nextStatus = normalizePartStatus(
                 nextMode,
                 request.partStatus() == null ? previousStatus : request.partStatus());
@@ -329,7 +330,10 @@ public class DesignRegisterService {
         DesignParts part = partsRepository.findByIdAndMainAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", partId));
         requireMatchingVersion(part, request.version());
-        requireAdminForReadyPart(part, authentication);
+        ModeOfPurchase mode = part.getModeOfPurchase() == null
+                ? ModeOfPurchase.PURCHASE
+                : part.getModeOfPurchase();
+        editRequestService.consumeApprovedEdit(part, authentication, mode);
         PartStatus previousStatus = part.getPartStatus();
         part.setPartStatus(normalizePartStatus(part.getModeOfPurchase(), request.partStatus()));
         if (previousStatus != PartStatus.READY_TO_PURCHASE

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -47,6 +48,7 @@ class DesignRegisterServiceTest {
     private final ProjectRepository projectRepository = mock(ProjectRepository.class);
     private final AuthorizationService authorizationService = mock(AuthorizationService.class);
     private final AuthAuditService auditService = mock(AuthAuditService.class);
+    private final DesignPartEditRequestService editRequestService = mock(DesignPartEditRequestService.class);
 
     private final DesignRegisterService service = new DesignRegisterService(
             mainAssemblyRepository,
@@ -54,7 +56,8 @@ class DesignRegisterServiceTest {
             partsRepository,
             projectRepository,
             authorizationService,
-            auditService);
+            auditService,
+            editRequestService);
 
     private Projects project;
     private DesignMainAssembly mainAssembly;
@@ -172,7 +175,8 @@ class DesignRegisterServiceTest {
         part.setPartStatus(PartStatus.READY_TO_PURCHASE);
         ReflectionTestUtils.setField(part, "id", 31L);
         when(partsRepository.findByIdAndMainAssemblyProjectId(31L, 1L)).thenReturn(Optional.of(part));
-        when(authorizationService.isSystemAdmin(authentication)).thenReturn(false);
+        doThrow(new AccessDeniedException("Only the approved requester can edit this part"))
+                .when(editRequestService).consumeApprovedEdit(part, authentication, ModeOfPurchase.PURCHASE);
 
         assertThrows(AccessDeniedException.class, () -> service.updatePartStatus(
                 1L, 31L, new DesignPartStatusRequest(PartStatus.IN_PROGRESS), authentication));
@@ -224,7 +228,8 @@ class DesignRegisterServiceTest {
         part.setPartStatus(PartStatus.READY_TO_PURCHASE);
         ReflectionTestUtils.setField(part, "id", 33L);
         when(partsRepository.findByIdAndMainAssemblyProjectId(33L, 1L)).thenReturn(Optional.of(part));
-        when(authorizationService.isSystemAdmin(authentication)).thenReturn(false);
+        doThrow(new AccessDeniedException("Only the approved requester can edit this part"))
+                .when(editRequestService).consumeApprovedEdit(part, authentication, ModeOfPurchase.PURCHASE);
 
         assertThrows(AccessDeniedException.class, () -> service.updatePart(1L, 33L, new DesignPartsRequest(
                 10L, null, "P-108", "Updated bearing", BigDecimal.ONE,
@@ -252,6 +257,29 @@ class DesignRegisterServiceTest {
                 authentication);
 
         assertEquals("Updated bearing", response.partName());
+        verify(partsRepository).save(part);
+    }
+
+    @Test
+    void approvedDesignerCanEditReadyPartAndChangeItsStatusWithoutChangingMode() {
+        DesignParts part = new DesignParts();
+        part.setMainAssembly(mainAssembly);
+        part.setPartNumber("P-108");
+        part.setPartName("Bearing");
+        part.setQuantity(BigDecimal.ONE);
+        part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        ReflectionTestUtils.setField(part, "id", 33L);
+        when(partsRepository.findByIdAndMainAssemblyProjectId(33L, 1L)).thenReturn(Optional.of(part));
+
+        var response = service.updatePart(1L, 33L, new DesignPartsRequest(
+                10L, null, "P-108", "Updated bearing", BigDecimal.ONE,
+                null, null, null, null, null, ModeOfPurchase.PURCHASE, PartStatus.IN_PROGRESS),
+                authentication);
+
+        assertEquals(PartStatus.IN_PROGRESS, response.partStatus());
+        assertEquals(ModeOfPurchase.PURCHASE, response.modeOfPurchase());
+        verify(editRequestService).consumeApprovedEdit(part, authentication, ModeOfPurchase.PURCHASE);
         verify(partsRepository).save(part);
     }
 

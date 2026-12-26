@@ -32,13 +32,19 @@ import com.nextfirst.plm.design.dto.DesignFileBrowserResponse;
 import com.nextfirst.plm.design.dto.DesignFileRootRequest;
 import com.nextfirst.plm.design.dto.DesignFileRootResponse;
 import com.nextfirst.plm.design.dto.DesignFileRootsResponse;
+import com.nextfirst.plm.design.dto.DesignPartEditRequestCreate;
+import com.nextfirst.plm.design.dto.DesignPartEditRequestQueueResponse;
+import com.nextfirst.plm.design.dto.DesignPartEditRequestResponse;
+import com.nextfirst.plm.design.dto.DesignPartEditRequestReview;
 import com.nextfirst.plm.design.dto.DesignPartsRequest;
 import com.nextfirst.plm.design.dto.DesignPartStatusRequest;
 import com.nextfirst.plm.design.dto.DesignPartsResponse;
 import com.nextfirst.plm.design.dto.DesignSubAssemblyRequest;
 import com.nextfirst.plm.design.dto.DesignSubAssemblyResponse;
 import com.nextfirst.plm.design.dto.DesignWorkspaceResponse;
+import com.nextfirst.plm.design.entity.ModeOfPurchase;
 import com.nextfirst.plm.design.service.DesignFileService;
+import com.nextfirst.plm.design.service.DesignPartEditRequestService;
 import com.nextfirst.plm.design.service.DesignRegisterService;
 
 import jakarta.validation.Valid;
@@ -48,16 +54,55 @@ import jakarta.validation.Valid;
 public class DesignController {
     private final DesignRegisterService registerService;
     private final DesignFileService fileService;
+    private final DesignPartEditRequestService editRequestService;
 
-    public DesignController(DesignRegisterService registerService, DesignFileService fileService) {
+    public DesignController(
+            DesignRegisterService registerService,
+            DesignFileService fileService,
+            DesignPartEditRequestService editRequestService) {
         this.registerService = registerService;
         this.fileService = fileService;
+        this.editRequestService = editRequestService;
     }
 
     @GetMapping({"", "/workspace"})
     public DesignWorkspaceResponse workspace(
             @P("projectId") @PathVariable Long projectId, Authentication authentication) {
         return registerService.workspace(projectId, authentication);
+    }
+
+    @GetMapping("/parts/edit-requests/mine")
+    public List<DesignPartEditRequestResponse> myPartEditRequests(
+            @P("projectId") @PathVariable Long projectId,
+            Authentication authentication) {
+        return editRequestService.myRequests(projectId, authentication);
+    }
+
+    @GetMapping("/part-edit-requests")
+    public DesignPartEditRequestQueueResponse partEditRequestsForReview(
+            @P("projectId") @PathVariable Long projectId,
+            @RequestParam ModeOfPurchase mode,
+            Authentication authentication) {
+        return editRequestService.reviewQueue(projectId, mode, authentication);
+    }
+
+    @PostMapping("/parts/{partId}/edit-requests")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DesignPartEditRequestResponse requestPartEdit(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long partId,
+            @Valid @RequestBody DesignPartEditRequestCreate request,
+            Authentication authentication) {
+        return editRequestService.requestEdit(projectId, partId, request, authentication);
+    }
+
+    @PatchMapping("/part-edit-requests/{requestId}")
+    public DesignPartEditRequestResponse reviewPartEditRequest(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long requestId,
+            @Valid @RequestBody DesignPartEditRequestReview request,
+            Authentication authentication) {
+        return editRequestService.review(projectId, requestId, request, authentication);
     }
 
     @GetMapping("/parts/{partId}/file")
