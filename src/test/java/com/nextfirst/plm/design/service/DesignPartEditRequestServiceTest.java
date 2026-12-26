@@ -187,4 +187,33 @@ class DesignPartEditRequestServiceTest {
         assertEquals(DesignPartEditRequestStatus.APPROVED, editRequest.getStatus());
         verify(editRequestRepository, never()).save(editRequest);
     }
+
+    @Test
+    void returnsProjectHistoryForUsersWithDesignReadPermission() {
+        when(authorizationService.hasProjectPermission(designer, 1L, "PARTS_READ", "DESIGN"))
+                .thenReturn(true);
+        when(editRequestRepository.findByDesignPartMainAssemblyProjectIdOrderByRequestedAtDesc(1L))
+                .thenReturn(java.util.List.of(editRequest));
+
+        var requests = service.history(1L, designer);
+
+        assertEquals(1, requests.size());
+        assertEquals("designer@example.com", requests.get(0).requestedBy());
+        assertEquals(DesignPartEditRequestStatus.APPROVED, requests.get(0).status());
+    }
+
+    @Test
+    void deniesProjectHistoryWithoutDesignReadPermission() {
+        when(authorizationService.hasProjectPermission(designer, 1L, "PARTS_READ", "DESIGN"))
+                .thenReturn(false);
+        when(authorizationService.hasProjectPermission(designer, 1L, "DESIGN_READ", "DESIGN"))
+                .thenReturn(false);
+        when(authorizationService.hasProjectPermission(designer, 1L, "PARTS_UPDATE", "DESIGN"))
+                .thenReturn(false);
+
+        assertThrows(AccessDeniedException.class, () -> service.history(1L, designer));
+
+        verify(editRequestRepository, never())
+                .findByDesignPartMainAssemblyProjectIdOrderByRequestedAtDesc(1L);
+    }
 }

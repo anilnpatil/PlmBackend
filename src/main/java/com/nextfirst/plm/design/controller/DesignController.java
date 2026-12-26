@@ -78,6 +78,13 @@ public class DesignController {
         return editRequestService.myRequests(projectId, authentication);
     }
 
+    @GetMapping("/part-edit-requests/history")
+    public List<DesignPartEditRequestResponse> partEditRequestHistory(
+            @P("projectId") @PathVariable Long projectId,
+            Authentication authentication) {
+        return editRequestService.history(projectId, authentication);
+    }
+
     @GetMapping("/part-edit-requests")
     public DesignPartEditRequestQueueResponse partEditRequestsForReview(
             @P("projectId") @PathVariable Long projectId,

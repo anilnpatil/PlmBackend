@@ -11,6 +11,8 @@ import com.nextfirst.plm.design.entity.DesignPartEditRequestStatus;
 import com.nextfirst.plm.design.entity.ModeOfPurchase;
 
 public interface DesignPartEditRequestRepository extends JpaRepository<DesignPartEditRequest, Long> {
+    List<DesignPartEditRequest> findByDesignPartMainAssemblyProjectIdOrderByRequestedAtDesc(Long projectId);
+
     List<DesignPartEditRequest> findByDesignPartMainAssemblyProjectIdAndRequestedByOrderByRequestedAtDesc(
             Long projectId, String requestedBy);
 

@@ -101,6 +101,19 @@ public class DesignPartEditRequestService {
     }
 
     @Transactional(readOnly = true)
+    public List<DesignPartEditRequestResponse> history(Long projectId, Authentication authentication) {
+        requireProject(projectId);
+        if (!canReadDesignParts(authentication, projectId)) {
+            throw new AccessDeniedException("You do not have permission to view design parts");
+        }
+        return editRequestRepository
+                .findByDesignPartMainAssemblyProjectIdOrderByRequestedAtDesc(projectId)
+                .stream()
+                .map(this::response)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public DesignPartEditRequestQueueResponse reviewQueue(
             Long projectId, ModeOfPurchase modeOfPurchase, Authentication authentication) {
         requireProject(projectId);
