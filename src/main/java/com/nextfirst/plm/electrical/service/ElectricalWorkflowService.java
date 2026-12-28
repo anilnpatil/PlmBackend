@@ -1,9 +1,11 @@
 package com.nextfirst.plm.electrical.service;
 
 import java.time.LocalDate;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -13,6 +15,7 @@ import org.springframework.security.core.parameters.P;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.OptimisticLockException;
 import com.nextfirst.plm.assembly.entity.AssemblyStatus;
 import com.nextfirst.plm.auth.service.AuthAuditService;
 import com.nextfirst.plm.electrical.dto.ElectricalAssemblyComponentResponse;
@@ -139,12 +142,33 @@ public class ElectricalWorkflowService {
         ElectricalStockItem stockItem = stockRepository.findByElectricalPartId(electricalPartId)
                 .orElseGet(ElectricalStockItem::new);
         boolean created = stockItem.getId() == null;
+        validateStockDecision(part, stockItem, request);
         stockItem.setElectricalPart(part);
         stockItem.setTotalWeightKg(request.totalWeightKg());
-        stockItem.setAvailabilityStatus(request.availabilityStatus());
+        stockItem.setRequiredQuantity(part.getQuantity());
+        boolean unavailable = !request.available();
+        stockItem.setAvailabilityStatus(unavailable
+                ? AvailabilityStatus.UNAVAILABLE
+                : AvailabilityStatus.AVAILABLE);
+        stockItem.setUnavailabilityReason(unavailable
+                ? blankToNull(request.unavailabilityReason())
+                : null);
+        stockItem.setConfirmedBy(authentication.getName());
+        stockItem.setConfirmedAt(Instant.now());
         stockItem = stockRepository.save(stockItem);
         auditService.record(created ? "ELECTRICAL_STOCK_ITEM_CREATED" : "ELECTRICAL_STOCK_ITEM_UPDATED",
-                "ELECTRICAL_STOCK_ITEM", stockItem.getId(), part.getPartNumber());
+                "ELECTRICAL_STOCK_ITEM", stockItem.getId(),
+                part.getPartNumber() + ": " + stockItem.getAvailabilityStatus());
+        if (unavailable) {
+            ElectricalPartStatus previousStatus = part.getPartStatus();
+            part.setModeOfPurchase(ElectricalModeOfPurchase.PURCHASE);
+            part.setPartStatus(READY_STATUS);
+            part.setCompletedDate(LocalDate.now());
+            partRepository.save(part);
+            auditService.record("ELECTRICAL_PART_RETURNED_TO_PURCHASE", "ELECTRICAL_PART",
+                    part.getId(), part.getPartNumber() + ": " + previousStatus
+                            + " -> " + READY_STATUS);
+        }
         return stockResponse(part, stockItem);
     }
 
@@ -257,9 +281,6 @@ public class ElectricalWorkflowService {
         }
         boolean created = workflow.getId() == null;
         workflow.setElectricalPart(part);
-        if (request.quantity() != null) {
-            part.setQuantity(request.quantity());
-        }
         workflow.setWorkflowType(mode);
         workflow.setSupplier(supplierSelectionResolver.resolve(
                 request.supplierId(), request.supplierName(), supplierType));
@@ -335,7 +356,11 @@ public class ElectricalWorkflowService {
                 part.getDescription(),
                 part.getFilePath(),
                 stockItem == null ? null : stockItem.getTotalWeightKg(),
-                stockItem == null ? AvailabilityStatus.AVAILABLE : stockItem.getAvailabilityStatus());
+                stockItem == null ? AvailabilityStatus.PENDING_CONFIRMATION : stockItem.getAvailabilityStatus(),
+                stockItem == null ? null : stockItem.getUnavailabilityReason(),
+                stockItem == null ? null : stockItem.getConfirmedBy(),
+                stockItem == null ? null : stockItem.getConfirmedAt(),
+                stockItem == null ? null : stockItem.getVersion());
     }
 
     private ElectricalAssemblyComponentResponse assemblyResponse(
@@ -389,6 +414,28 @@ public class ElectricalWorkflowService {
         return part;
     }
 
+    private static void validateStockDecision(
+            ElectricalPart part, ElectricalStockItem stockItem, ProjectStockUpdateRequest request) {
+        if (stockItem.getId() != null && !Objects.equals(request.version(), stockItem.getVersion())) {
+            throw new OptimisticLockException(
+                    "Stock confirmation changed. Reload the page before saving again.");
+        }
+        if (stockItem.getRequiredQuantity() != null
+                && stockItem.getRequiredQuantity().compareTo(part.getQuantity()) != 0) {
+            throw new IllegalArgumentException(
+                    "The required quantity changed. Reload the electrical design register and reconfirm stock.");
+        }
+        if (!request.available()
+                && (request.unavailabilityReason() == null || request.unavailabilityReason().isBlank())) {
+            throw new IllegalArgumentException(
+                    "Add a reason when the required quantity is unavailable.");
+        }
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private ElectricalPart requireAssemblyEligiblePart(Long projectId, Long electricalPartId) {
         requireProject(projectId);
         return partRepository.findReadyForAssembly(
@@ -400,7 +447,8 @@ public class ElectricalWorkflowService {
                         QualityStatus.OK,
                         ElectricalModeOfPurchase.MANUFACTURE,
                         ElectricalModeOfPurchase.STOCK,
-                        AvailabilityStatus.AVAILABLE)
+                        AvailabilityStatus.AVAILABLE,
+                        STOCK_READY_STATUS)
                 .orElseThrow(() -> new ElectricalResourceNotFoundException(
                         "Eligible electrical assembly component", electricalPartId));
     }
@@ -414,7 +462,8 @@ public class ElectricalWorkflowService {
                 QualityStatus.OK,
                 ElectricalModeOfPurchase.MANUFACTURE,
                 ElectricalModeOfPurchase.STOCK,
-                AvailabilityStatus.AVAILABLE);
+                AvailabilityStatus.AVAILABLE,
+                STOCK_READY_STATUS);
     }
 
     private List<Long> partIds(Collection<ElectricalPart> parts) {

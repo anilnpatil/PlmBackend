@@ -1,6 +1,7 @@
 package com.nextfirst.plm.electrical.dto;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 
@@ -15,5 +16,9 @@ public record ElectricalStockComponentResponse(
         String description,
         String filePath,
         BigDecimal totalWeightKg,
-        AvailabilityStatus availabilityStatus) {
+        AvailabilityStatus availabilityStatus,
+        String unavailabilityReason,
+        String confirmedBy,
+        Instant confirmedAt,
+        Long version) {
 }

@@ -60,7 +60,8 @@ public class AssemblyComponentsService {
                 PartReceivedStatus.RECEIVED,
                 QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
-                AvailabilityStatus.AVAILABLE);
+                AvailabilityStatus.AVAILABLE,
+                PartStatus.AVAILABLE_IN_STOCK);
     }
 
     @Transactional
@@ -167,7 +168,8 @@ public class AssemblyComponentsService {
                         PartReceivedStatus.RECEIVED,
                         QualityStatus.OK,
                         PartStatus.READY_TO_PURCHASE,
-                        AvailabilityStatus.AVAILABLE)
+                        AvailabilityStatus.AVAILABLE,
+                        PartStatus.AVAILABLE_IN_STOCK)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Assembly component", designPartId));
     }
 

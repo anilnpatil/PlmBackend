@@ -1,6 +1,7 @@
 package com.nextfirst.plm.design.service;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.springframework.security.access.AccessDeniedException;
@@ -33,6 +34,9 @@ import com.nextfirst.plm.design.repository.DesignSubAssemblyRepository;
 import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.exception.ProjectNotFoundException;
 import com.nextfirst.plm.project.repository.ProjectRepository;
+import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
+import com.nextfirst.plm.sourcing.entity.ProjectStockItem;
+import com.nextfirst.plm.sourcing.repository.ProjectStockItemRepository;
 
 @Service
 public class DesignRegisterService {
@@ -45,6 +49,7 @@ public class DesignRegisterService {
     private final AuthorizationService authorizationService;
     private final AuthAuditService auditService;
     private final DesignPartEditRequestService editRequestService;
+    private final ProjectStockItemRepository stockRepository;
 
     public DesignRegisterService(
             DesignMainAssemblyRepository mainAssemblyRepository,
@@ -53,7 +58,8 @@ public class DesignRegisterService {
             ProjectRepository projectRepository,
             AuthorizationService authorizationService,
             AuthAuditService auditService,
-            DesignPartEditRequestService editRequestService) {
+            DesignPartEditRequestService editRequestService,
+            ProjectStockItemRepository stockRepository) {
         this.mainAssemblyRepository = mainAssemblyRepository;
         this.subAssemblyRepository = subAssemblyRepository;
         this.partsRepository = partsRepository;
@@ -61,6 +67,7 @@ public class DesignRegisterService {
         this.authorizationService = authorizationService;
         this.auditService = auditService;
         this.editRequestService = editRequestService;
+        this.stockRepository = stockRepository;
     }
 
     @Transactional(readOnly = true)
@@ -287,6 +294,7 @@ public class DesignRegisterService {
         PartStatus nextStatus = normalizePartStatus(
                 nextMode,
                 request.partStatus() == null ? previousStatus : request.partStatus());
+        updateStockAllocationForDesignChange(part, nextMode, request.quantity());
         part.setPartNumber(number);
         part.setPartName(request.partName().trim());
         part.setQuantity(request.quantity());
@@ -305,6 +313,35 @@ public class DesignRegisterService {
         part = partsRepository.save(part);
         auditService.record("DESIGN_PART_UPDATED", "DESIGN_PART", part.getId(), part.getPartNumber());
         return partResponse(part);
+    }
+
+    private void updateStockAllocationForDesignChange(
+            DesignParts part, ModeOfPurchase nextMode, BigDecimal nextQuantity) {
+        ProjectStockItem stockItem = stockRepository.findByDesignPartId(part.getId()).orElse(null);
+        if (nextMode == ModeOfPurchase.STOCK) {
+            if (stockItem != null && stockItem.getRequiredQuantity() != null
+                    && stockItem.getRequiredQuantity().compareTo(nextQuantity) != 0) {
+                stockItem.setRequiredQuantity(nextQuantity);
+                stockItem.setAvailabilityStatus(AvailabilityStatus.PENDING_CONFIRMATION);
+                stockItem.setUnavailabilityReason(null);
+                stockItem.setConfirmedBy(null);
+                stockItem.setConfirmedAt(null);
+                stockRepository.save(stockItem);
+                auditService.record("PROJECT_STOCK_CONFIRMATION_RESET", "PROJECT_STOCK_ITEM",
+                        stockItem.getId(), part.getPartNumber() + ": required quantity changed");
+            }
+            return;
+        }
+
+        if (stockItem == null) {
+            return;
+        }
+        if (part.getModeOfPurchase() == ModeOfPurchase.STOCK) {
+            if (stockItem.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE) {
+                throw new IllegalArgumentException(
+                        "The full quantity is available in Project Stock. Keep the Stock source or update its confirmation first.");
+            }
+        }
     }
 
     @Transactional

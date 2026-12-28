@@ -47,33 +47,30 @@ public interface AssemblyComponentWorkflowRepository
             left join ManufacturingComponentWorkflow manufacturingWorkflow
                 on manufacturingWorkflow.designPart = part
             where main.project.id = :projectId
-              and part.partStatus = :readyStatus
               and (
-                ((part.modeOfPurchase = :purchaseMode or part.modeOfPurchase is null)
+                (part.partStatus = :readyStatus
+                    and (part.modeOfPurchase = :purchaseMode or part.modeOfPurchase is null)
                     and exists (
                         select purchaseWorkflow.id
                         from PurchaseComponentWorkflow purchaseWorkflow
                         where purchaseWorkflow.designPart = part
                           and purchaseWorkflow.partReceivedStatus = :receivedStatus
                           and purchaseWorkflow.qualityStatus = :qualityStatus))
-                or (part.modeOfPurchase = :manufacturingMode
+                or (part.partStatus = :readyStatus
+                    and part.modeOfPurchase = :manufacturingMode
                     and exists (
                         select manufacturingWorkflow.id
                         from ManufacturingComponentWorkflow manufacturingWorkflow
                         where manufacturingWorkflow.designPart = part
                           and manufacturingWorkflow.partReceivedStatus = :receivedStatus
                           and manufacturingWorkflow.qualityStatus = :qualityStatus))
-                or (part.modeOfPurchase = :stockMode
-                    and (
-                        not exists (
-                            select stockItem.id
-                            from ProjectStockItem stockItem
-                            where stockItem.designPart = part)
-                        or exists (
-                            select availableStockItem.id
-                            from ProjectStockItem availableStockItem
-                            where availableStockItem.designPart = part
-                              and availableStockItem.availabilityStatus = :availabilityStatus)))
+                or (part.partStatus = :stockReadyStatus
+                    and part.modeOfPurchase = :stockMode
+                    and exists (
+                        select availableStockItem.id
+                        from ProjectStockItem availableStockItem
+                        where availableStockItem.designPart = part
+                          and availableStockItem.availabilityStatus = :availabilityStatus))
               )
             order by main.assemblyNumber, sub.assemblyNumber, part.partNumber
             """)
@@ -85,40 +82,38 @@ public interface AssemblyComponentWorkflowRepository
             @Param("receivedStatus") PartReceivedStatus receivedStatus,
             @Param("qualityStatus") QualityStatus qualityStatus,
             @Param("readyStatus") PartStatus readyStatus,
-            @Param("availabilityStatus") AvailabilityStatus availabilityStatus);
+            @Param("availabilityStatus") AvailabilityStatus availabilityStatus,
+            @Param("stockReadyStatus") PartStatus stockReadyStatus);
 
     @Query("""
             select part
             from DesignParts part
             where part.id = :designPartId
               and part.mainAssembly.project.id = :projectId
-              and part.partStatus = :readyStatus
               and (
-                ((part.modeOfPurchase = :purchaseMode or part.modeOfPurchase is null)
+                (part.partStatus = :readyStatus
+                    and (part.modeOfPurchase = :purchaseMode or part.modeOfPurchase is null)
                     and exists (
                         select purchaseWorkflow.id
                         from PurchaseComponentWorkflow purchaseWorkflow
                         where purchaseWorkflow.designPart = part
                           and purchaseWorkflow.partReceivedStatus = :receivedStatus
                           and purchaseWorkflow.qualityStatus = :qualityStatus))
-                or (part.modeOfPurchase = :manufacturingMode
+                or (part.partStatus = :readyStatus
+                    and part.modeOfPurchase = :manufacturingMode
                     and exists (
                         select manufacturingWorkflow.id
                         from ManufacturingComponentWorkflow manufacturingWorkflow
                         where manufacturingWorkflow.designPart = part
                           and manufacturingWorkflow.partReceivedStatus = :receivedStatus
                           and manufacturingWorkflow.qualityStatus = :qualityStatus))
-                or (part.modeOfPurchase = :stockMode
-                    and (
-                        not exists (
-                            select stockItem.id
-                            from ProjectStockItem stockItem
-                            where stockItem.designPart = part)
-                        or exists (
-                            select availableStockItem.id
-                            from ProjectStockItem availableStockItem
-                            where availableStockItem.designPart = part
-                              and availableStockItem.availabilityStatus = :availabilityStatus)))
+                or (part.partStatus = :stockReadyStatus
+                    and part.modeOfPurchase = :stockMode
+                    and exists (
+                        select availableStockItem.id
+                        from ProjectStockItem availableStockItem
+                        where availableStockItem.designPart = part
+                          and availableStockItem.availabilityStatus = :availabilityStatus))
               )
             """)
     Optional<DesignParts> findEligiblePart(
@@ -130,5 +125,6 @@ public interface AssemblyComponentWorkflowRepository
             @Param("receivedStatus") PartReceivedStatus receivedStatus,
             @Param("qualityStatus") QualityStatus qualityStatus,
             @Param("readyStatus") PartStatus readyStatus,
-            @Param("availabilityStatus") AvailabilityStatus availabilityStatus);
+            @Param("availabilityStatus") AvailabilityStatus availabilityStatus,
+            @Param("stockReadyStatus") PartStatus stockReadyStatus);
 }

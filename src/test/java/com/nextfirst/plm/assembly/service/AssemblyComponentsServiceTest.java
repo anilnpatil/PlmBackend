@@ -69,7 +69,8 @@ class AssemblyComponentsServiceTest {
                 PartReceivedStatus.RECEIVED,
                 QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
-                AvailabilityStatus.AVAILABLE))
+                AvailabilityStatus.AVAILABLE,
+                PartStatus.AVAILABLE_IN_STOCK))
                 .thenReturn(List.of(component));
 
         List<AssemblyComponentResponse> result = service.components(7L, null);
@@ -87,7 +88,8 @@ class AssemblyComponentsServiceTest {
                 PartReceivedStatus.RECEIVED,
                 QualityStatus.OK,
                 PartStatus.READY_TO_PURCHASE,
-                AvailabilityStatus.AVAILABLE);
+                AvailabilityStatus.AVAILABLE,
+                PartStatus.AVAILABLE_IN_STOCK);
     }
 
     @Test
@@ -100,7 +102,7 @@ class AssemblyComponentsServiceTest {
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
-                AvailabilityStatus.AVAILABLE))
+                AvailabilityStatus.AVAILABLE, PartStatus.AVAILABLE_IN_STOCK))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.empty());
         when(workflowRepository.save(any(AssemblyComponentWorkflow.class)))
@@ -130,7 +132,7 @@ class AssemblyComponentsServiceTest {
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
-                AvailabilityStatus.AVAILABLE))
+                AvailabilityStatus.AVAILABLE, PartStatus.AVAILABLE_IN_STOCK))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.of(workflow));
         when(workflowRepository.save(any(AssemblyComponentWorkflow.class)))
@@ -153,7 +155,7 @@ class AssemblyComponentsServiceTest {
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
-                AvailabilityStatus.AVAILABLE))
+                AvailabilityStatus.AVAILABLE, PartStatus.AVAILABLE_IN_STOCK))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.of(workflow));
 
@@ -168,7 +170,7 @@ class AssemblyComponentsServiceTest {
         when(workflowRepository.findEligiblePart(
                 7L, 31L, ModeOfPurchase.PURCHASE, ModeOfPurchase.MANUFACTURE, ModeOfPurchase.STOCK,
                 PartReceivedStatus.RECEIVED, QualityStatus.OK, PartStatus.READY_TO_PURCHASE,
-                AvailabilityStatus.AVAILABLE))
+                AvailabilityStatus.AVAILABLE, PartStatus.AVAILABLE_IN_STOCK))
                 .thenReturn(Optional.of(part));
         when(workflowRepository.findByDesignPartId(31L)).thenReturn(Optional.empty());
 

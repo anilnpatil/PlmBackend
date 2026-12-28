@@ -1,6 +1,7 @@
 package com.nextfirst.plm.electrical.service;
 
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.springframework.security.access.AccessDeniedException;
@@ -22,12 +23,15 @@ import com.nextfirst.plm.electrical.entity.ElectricalAssembly;
 import com.nextfirst.plm.electrical.entity.ElectricalModeOfPurchase;
 import com.nextfirst.plm.electrical.entity.ElectricalPart;
 import com.nextfirst.plm.electrical.entity.ElectricalPartStatus;
+import com.nextfirst.plm.electrical.entity.ElectricalStockItem;
 import com.nextfirst.plm.electrical.exception.ElectricalResourceNotFoundException;
 import com.nextfirst.plm.electrical.repository.ElectricalAssemblyRepository;
 import com.nextfirst.plm.electrical.repository.ElectricalPartRepository;
+import com.nextfirst.plm.electrical.repository.ElectricalStockItemRepository;
 import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.exception.ProjectNotFoundException;
 import com.nextfirst.plm.project.repository.ProjectRepository;
+import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
 
 @Service
 public class ElectricalRegisterService {
@@ -38,18 +42,21 @@ public class ElectricalRegisterService {
     private final ProjectRepository projectRepository;
     private final AuthorizationService authorizationService;
     private final AuthAuditService auditService;
+    private final ElectricalStockItemRepository stockRepository;
 
     public ElectricalRegisterService(
             ElectricalAssemblyRepository assemblyRepository,
             ElectricalPartRepository partRepository,
             ProjectRepository projectRepository,
             AuthorizationService authorizationService,
-            AuthAuditService auditService) {
+            AuthAuditService auditService,
+            ElectricalStockItemRepository stockRepository) {
         this.assemblyRepository = assemblyRepository;
         this.partRepository = partRepository;
         this.projectRepository = projectRepository;
         this.authorizationService = authorizationService;
         this.auditService = auditService;
+        this.stockRepository = stockRepository;
     }
 
     @Transactional(readOnly = true)
@@ -157,6 +164,35 @@ public class ElectricalRegisterService {
         return partResponse(part);
     }
 
+    private void updateStockAllocationForDesignChange(
+            ElectricalPart part, ElectricalModeOfPurchase nextMode, BigDecimal nextQuantity) {
+        ElectricalStockItem stockItem = stockRepository.findByElectricalPartId(part.getId()).orElse(null);
+        if (nextMode == ElectricalModeOfPurchase.STOCK) {
+            if (stockItem != null && stockItem.getRequiredQuantity() != null
+                    && stockItem.getRequiredQuantity().compareTo(nextQuantity) != 0) {
+                stockItem.setRequiredQuantity(nextQuantity);
+                stockItem.setAvailabilityStatus(AvailabilityStatus.PENDING_CONFIRMATION);
+                stockItem.setUnavailabilityReason(null);
+                stockItem.setConfirmedBy(null);
+                stockItem.setConfirmedAt(null);
+                stockRepository.save(stockItem);
+                auditService.record("PROJECT_STOCK_CONFIRMATION_RESET", "ELECTRICAL_STOCK_ITEM",
+                        stockItem.getId(), part.getPartNumber() + ": required quantity changed");
+            }
+            return;
+        }
+
+        if (stockItem == null) {
+            return;
+        }
+        if (part.getModeOfPurchase() == ElectricalModeOfPurchase.STOCK) {
+            if (stockItem.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE) {
+                throw new IllegalArgumentException(
+                        "The full quantity is available in Project Stock. Keep the Stock source or update its confirmation first.");
+            }
+        }
+    }
+
     @Transactional
     @PreAuthorize("@authorizationService.hasProjectPermission(authentication, #p0, 'ELECTRICAL_UPDATE', 'ELECTRICAL_DESIGN')")
     public ElectricalPartResponse updatePart(
@@ -180,6 +216,7 @@ public class ElectricalRegisterService {
         part.setAssembly(assembly);
         part.setPartNumber(number);
         part.setPartName(request.partName().trim());
+        updateStockAllocationForDesignChange(part, request.modeOfPurchase(), request.quantity());
         part.setQuantity(request.quantity());
         part.setDescription(blankToNull(request.description()));
         applyPartWorkflowFields(part, request);

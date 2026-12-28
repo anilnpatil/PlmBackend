@@ -40,6 +40,9 @@ import com.nextfirst.plm.design.repository.DesignPartsRepository;
 import com.nextfirst.plm.design.repository.DesignSubAssemblyRepository;
 import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.repository.ProjectRepository;
+import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
+import com.nextfirst.plm.sourcing.entity.ProjectStockItem;
+import com.nextfirst.plm.sourcing.repository.ProjectStockItemRepository;
 
 class DesignRegisterServiceTest {
     private final DesignMainAssemblyRepository mainAssemblyRepository = mock(DesignMainAssemblyRepository.class);
@@ -49,6 +52,7 @@ class DesignRegisterServiceTest {
     private final AuthorizationService authorizationService = mock(AuthorizationService.class);
     private final AuthAuditService auditService = mock(AuthAuditService.class);
     private final DesignPartEditRequestService editRequestService = mock(DesignPartEditRequestService.class);
+    private final ProjectStockItemRepository stockRepository = mock(ProjectStockItemRepository.class);
 
     private final DesignRegisterService service = new DesignRegisterService(
             mainAssemblyRepository,
@@ -57,7 +61,8 @@ class DesignRegisterServiceTest {
             projectRepository,
             authorizationService,
             auditService,
-            editRequestService);
+            editRequestService,
+            stockRepository);
 
     private Projects project;
     private DesignMainAssembly mainAssembly;
@@ -280,6 +285,33 @@ class DesignRegisterServiceTest {
         assertEquals(PartStatus.IN_PROGRESS, response.partStatus());
         assertEquals(ModeOfPurchase.PURCHASE, response.modeOfPurchase());
         verify(editRequestService).consumeApprovedEdit(part, authentication, ModeOfPurchase.PURCHASE);
+        verify(partsRepository).save(part);
+    }
+
+    @Test
+    void changingUnavailableStockPartToPurchaseUsesTheFullBomQuantity() {
+        DesignParts part = new DesignParts();
+        part.setMainAssembly(mainAssembly);
+        part.setPartNumber("P-110");
+        part.setPartName("Bearing");
+        part.setQuantity(new BigDecimal("5"));
+        part.setModeOfPurchase(ModeOfPurchase.STOCK);
+        part.setPartStatus(PartStatus.AVAILABLE_IN_STOCK);
+        ReflectionTestUtils.setField(part, "id", 35L);
+        ProjectStockItem stockItem = new ProjectStockItem();
+        stockItem.setRequiredQuantity(new BigDecimal("5"));
+        stockItem.setAvailabilityStatus(AvailabilityStatus.UNAVAILABLE);
+        when(partsRepository.findByIdAndMainAssemblyProjectId(35L, 1L)).thenReturn(Optional.of(part));
+        when(stockRepository.findByDesignPartId(35L)).thenReturn(Optional.of(stockItem));
+
+        service.updatePart(1L, 35L, new DesignPartsRequest(
+                10L, null, "P-110", "Bearing", new BigDecimal("5"),
+                null, null, null, null, null, ModeOfPurchase.PURCHASE, PartStatus.READY_TO_PURCHASE),
+                authentication);
+
+        assertEquals(new BigDecimal("5"), part.getQuantity());
+        assertEquals(ModeOfPurchase.PURCHASE, part.getModeOfPurchase());
+        assertEquals(PartStatus.READY_TO_PURCHASE, part.getPartStatus());
         verify(partsRepository).save(part);
     }
 

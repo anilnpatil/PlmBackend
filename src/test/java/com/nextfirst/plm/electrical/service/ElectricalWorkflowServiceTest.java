@@ -15,6 +15,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.nextfirst.plm.assembly.entity.AssemblyStatus;
@@ -108,7 +109,8 @@ class ElectricalWorkflowServiceTest {
                 QualityStatus.OK,
                 ElectricalModeOfPurchase.MANUFACTURE,
                 ElectricalModeOfPurchase.STOCK,
-                AvailabilityStatus.AVAILABLE))
+                AvailabilityStatus.AVAILABLE,
+                ElectricalPartStatus.AVAILABLE_IN_STOCK))
                 .thenReturn(List.of(part));
         when(assemblyWorkflowRepository.findByElectricalPartIdIn(List.of(31L))).thenReturn(List.of());
         ElectricalProcurementWorkflow workflow = new ElectricalProcurementWorkflow();
@@ -151,6 +153,26 @@ class ElectricalWorkflowServiceTest {
         assertEquals(new BigDecimal("25.00"), result.finalPrice());
         verify(auditService).record(
                 "ELECTRICAL_PURCHASE_WORKFLOW_CREATED", "ELECTRICAL_PROCUREMENT_WORKFLOW", 91L, "EL-31");
+    }
+
+    @Test
+    void procurementWorkflowCannotChangeElectricalPartQuantity() {
+        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
+        when(procurementRepository.findByElectricalPartIdAndWorkflowType(
+                31L, ElectricalModeOfPurchase.PURCHASE)).thenReturn(Optional.empty());
+        when(procurementRepository.save(any(ElectricalProcurementWorkflow.class))).thenAnswer(invocation -> {
+            ElectricalProcurementWorkflow workflow = invocation.getArgument(0);
+            ReflectionTestUtils.setField(workflow, "id", 94L);
+            return workflow;
+        });
+        ProcurementWorkflowRequest request = new ProcurementWorkflowRequest(
+                new BigDecimal("99.000"), null, null, QuotationStatus.NOT_REQUESTED, null, null, null,
+                null, null, null, PurchaseOrderStatus.NOT_RELEASED, null, null);
+
+        var result = service.updatePurchaseComponent(7L, 31L, request, null);
+
+        assertEquals(new BigDecimal("2.000"), part.getQuantity());
+        assertEquals(new BigDecimal("2.000"), result.quantity());
     }
 
     @Test
@@ -230,13 +252,51 @@ class ElectricalWorkflowServiceTest {
 
         var result = service.updateStock(
                 7L, 31L, new ProjectStockUpdateRequest(
-                        new BigDecimal("3.500"), AvailabilityStatus.AVAILABLE), null);
+                        new BigDecimal("3.500"), true, null, null),
+                UsernamePasswordAuthenticationToken.authenticated("store@example.com", "token", List.of()));
 
         assertEquals(31L, result.electricalPartId());
         assertEquals(new BigDecimal("3.500"), result.totalWeightKg());
         assertEquals(AvailabilityStatus.AVAILABLE, result.availabilityStatus());
         verify(auditService).record(
-                "ELECTRICAL_STOCK_ITEM_CREATED", "ELECTRICAL_STOCK_ITEM", 72L, "EL-31");
+                "ELECTRICAL_STOCK_ITEM_CREATED", "ELECTRICAL_STOCK_ITEM", 72L,
+                "EL-31: AVAILABLE");
+    }
+
+    @Test
+    void unavailableElectricalStockReturnsPartToPurchaseAsReady() {
+        part.setModeOfPurchase(ElectricalModeOfPurchase.STOCK);
+        part.setPartStatus(ElectricalPartStatus.AVAILABLE_IN_STOCK);
+        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
+        when(stockRepository.findByElectricalPartId(31L)).thenReturn(Optional.empty());
+        when(stockRepository.save(any(ElectricalStockItem.class))).thenAnswer(invocation -> {
+            ElectricalStockItem item = invocation.getArgument(0);
+            ReflectionTestUtils.setField(item, "id", 72L);
+            return item;
+        });
+
+        var result = service.updateStock(
+                7L, 31L, new ProjectStockUpdateRequest(
+                        null, false, "The required quantity is not in stock", null),
+                UsernamePasswordAuthenticationToken.authenticated("store@example.com", "token", List.of()));
+
+        assertEquals(AvailabilityStatus.UNAVAILABLE, result.availabilityStatus());
+        assertEquals(ElectricalModeOfPurchase.PURCHASE, part.getModeOfPurchase());
+        assertEquals(ElectricalPartStatus.READY_TO_PURCHASE, part.getPartStatus());
+        verify(partRepository).save(part);
+    }
+
+    @Test
+    void electricalStockRequiresReasonWhenUnavailable() {
+        part.setModeOfPurchase(ElectricalModeOfPurchase.STOCK);
+        part.setPartStatus(ElectricalPartStatus.AVAILABLE_IN_STOCK);
+        when(partRepository.findByIdAndAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
+        when(stockRepository.findByElectricalPartId(31L)).thenReturn(Optional.empty());
+
+        assertThrows(IllegalArgumentException.class, () -> service.updateStock(
+                7L, 31L, new ProjectStockUpdateRequest(
+                        null, false, " ", null),
+                UsernamePasswordAuthenticationToken.authenticated("store@example.com", "token", List.of())));
     }
 
     @Test
@@ -250,7 +310,8 @@ class ElectricalWorkflowServiceTest {
                 eq(QualityStatus.OK),
                 eq(ElectricalModeOfPurchase.MANUFACTURE),
                 eq(ElectricalModeOfPurchase.STOCK),
-                eq(AvailabilityStatus.AVAILABLE)))
+                eq(AvailabilityStatus.AVAILABLE),
+                eq(ElectricalPartStatus.AVAILABLE_IN_STOCK)))
                 .thenReturn(Optional.of(part));
         when(assemblyWorkflowRepository.findByElectricalPartId(31L)).thenReturn(Optional.empty());
         when(assemblyWorkflowRepository.save(any(ElectricalAssemblyWorkflow.class))).thenAnswer(invocation -> {

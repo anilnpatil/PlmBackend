@@ -1,10 +1,14 @@
 package com.nextfirst.plm.sourcing.service;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import jakarta.persistence.OptimisticLockException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.parameters.P;
@@ -67,12 +71,33 @@ public class ProjectStockService {
         ProjectStockItem stockItem = stockRepository.findByDesignPartId(designPartId)
                 .orElseGet(ProjectStockItem::new);
         boolean created = stockItem.getId() == null;
+        validateDecision(part, stockItem, request);
         stockItem.setDesignPart(part);
         stockItem.setTotalWeightKg(request.totalWeightKg());
-        stockItem.setAvailabilityStatus(request.availabilityStatus());
+        stockItem.setRequiredQuantity(part.getQuantity());
+        boolean unavailable = !request.available();
+        stockItem.setAvailabilityStatus(unavailable
+                ? AvailabilityStatus.UNAVAILABLE
+                : AvailabilityStatus.AVAILABLE);
+        stockItem.setUnavailabilityReason(unavailable
+                ? blankToNull(request.unavailabilityReason())
+                : null);
+        stockItem.setConfirmedBy(authentication.getName());
+        stockItem.setConfirmedAt(Instant.now());
         stockItem = stockRepository.save(stockItem);
         auditService.record(created ? "PROJECT_STOCK_ITEM_CREATED" : "PROJECT_STOCK_ITEM_UPDATED",
-                "PROJECT_STOCK_ITEM", stockItem.getId(), part.getPartNumber());
+                "PROJECT_STOCK_ITEM", stockItem.getId(),
+                part.getPartNumber() + ": " + stockItem.getAvailabilityStatus());
+        if (unavailable) {
+            PartStatus previousStatus = part.getPartStatus();
+            part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+            part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+            part.setCompletedDate(LocalDate.now());
+            designPartsRepository.save(part);
+            auditService.record("DESIGN_PART_RETURNED_TO_PURCHASE", "DESIGN_PART",
+                    part.getId(), part.getPartNumber() + ": " + previousStatus
+                            + " -> " + PartStatus.READY_TO_PURCHASE);
+        }
         return toResponse(part, stockItem);
     }
 
@@ -93,6 +118,24 @@ public class ProjectStockService {
         return part;
     }
 
+    private static void validateDecision(
+            DesignParts part, ProjectStockItem stockItem, ProjectStockUpdateRequest request) {
+        if (stockItem.getId() != null && !Objects.equals(request.version(), stockItem.getVersion())) {
+            throw new OptimisticLockException(
+                    "Stock confirmation changed. Reload the page before saving again.");
+        }
+        if (stockItem.getRequiredQuantity() != null
+                && stockItem.getRequiredQuantity().compareTo(part.getQuantity()) != 0) {
+            throw new IllegalArgumentException(
+                    "The required quantity changed. Reload the design register and reconfirm stock.");
+        }
+        if (!request.available()
+                && (request.unavailabilityReason() == null || request.unavailabilityReason().isBlank())) {
+            throw new IllegalArgumentException(
+                    "Add a reason when the required quantity is unavailable.");
+        }
+    }
+
     private ProjectStockComponentResponse toResponse(DesignParts part, ProjectStockItem stockItem) {
         return new ProjectStockComponentResponse(
                 part.getId(),
@@ -105,7 +148,15 @@ public class ProjectStockService {
                 part.getDescription(),
                 part.getFilePath(),
                 stockItem == null ? null : stockItem.getTotalWeightKg(),
-                stockItem == null ? AvailabilityStatus.AVAILABLE : stockItem.getAvailabilityStatus());
+                stockItem == null ? AvailabilityStatus.PENDING_CONFIRMATION : stockItem.getAvailabilityStatus(),
+                stockItem == null ? null : stockItem.getUnavailabilityReason(),
+                stockItem == null ? null : stockItem.getConfirmedBy(),
+                stockItem == null ? null : stockItem.getConfirmedAt(),
+                stockItem == null ? null : stockItem.getVersion());
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private void requireProject(Long projectId) {

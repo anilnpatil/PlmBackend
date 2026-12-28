@@ -181,6 +181,10 @@ class PurchaseOrderServiceTest {
             assertEquals(PurchaseOrderCompanyDetails.DISPATCH_TO, document.getDispatchTo());
             assertEquals(document.getSupplier().getGstin(), document.getSupplierGstin());
         }
+        PurchaseOrderDocument firstOrder = captor.getAllValues().stream()
+                .filter(document -> document.getSupplier().getId().equals(firstSupplier.getId()))
+                .findFirst().orElseThrow();
+        assertEquals(new BigDecimal("2.000"), firstOrder.getLines().get(0).getQuantity());
     }
 
     @Test
@@ -386,7 +390,7 @@ class PurchaseOrderServiceTest {
                 "GST Applicable");
     }
 
-    private void partAndWorkflow(
+    private DesignParts partAndWorkflow(
             Long componentId,
             Supplier supplier,
             Projects project,
@@ -409,6 +413,7 @@ class PurchaseOrderServiceTest {
         workflow.setNegotiationPrice(new BigDecimal("12.50"));
         workflow.setPurchaseOrderStatus(PurchaseOrderStatus.NOT_RELEASED);
         when(workflows.findByDesignPartId(componentId)).thenReturn(Optional.of(workflow));
+        return part;
     }
 
     private Supplier supplier(Long id, String name) {

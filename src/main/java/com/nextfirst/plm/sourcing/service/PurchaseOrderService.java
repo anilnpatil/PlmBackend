@@ -474,7 +474,9 @@ public class PurchaseOrderService {
             }
             requireSameSupplier(documentSupplier, supplier, part.getPartNumber());
             return line(discipline, componentId, part.getPartNumber(), part.getPartName(),
-                    project.getProjectNumber(), part.getQuantity(), unitPrice);
+                    project.getProjectNumber(),
+                    part.getQuantity(),
+                    unitPrice);
         }
 
         ElectricalPart part = electricalPartRepository.findByIdAndAssemblyProjectId(componentId, project.getId())
@@ -492,7 +494,9 @@ public class PurchaseOrderService {
                 workflow.getPurchaseOrderStatus(), part.getPartNumber());
         requireSameSupplier(documentSupplier, workflow.getSupplier(), part.getPartNumber());
         return line(discipline, componentId, part.getPartNumber(), part.getPartName(),
-                project.getProjectNumber(), part.getQuantity(), workflow.getNegotiationPrice());
+                project.getProjectNumber(),
+                part.getQuantity(),
+                workflow.getNegotiationPrice());
     }
 
     private void requireSameSupplier(Supplier expected, Supplier actual, String partNumber) {
@@ -537,7 +541,9 @@ public class PurchaseOrderService {
                 unitPrice = workflow.getNegotiationPrice();
             }
             return line(discipline, componentId, part.getPartNumber(), part.getPartName(),
-                    project.getProjectNumber(), part.getQuantity(), unitPrice);
+                    project.getProjectNumber(),
+                    part.getQuantity(),
+                    unitPrice);
         }
 
         ElectricalPart part = electricalPartRepository.findByIdAndAssemblyProjectId(componentId, project.getId())
@@ -559,7 +565,9 @@ public class PurchaseOrderService {
                 workflow.getQuotationNumber(), workflow.getNegotiationPrice(),
                 workflow.getPurchaseOrderStatus(), part.getPartNumber());
         return line(discipline, componentId, part.getPartNumber(), part.getPartName(),
-                project.getProjectNumber(), part.getQuantity(), workflow.getNegotiationPrice());
+                project.getProjectNumber(),
+                part.getQuantity(),
+                workflow.getNegotiationPrice());
     }
 
     private PurchaseOrderDocumentLine line(

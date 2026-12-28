@@ -83,9 +83,9 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
             join fetch part.assembly assembly
             left join fetch assembly.parentAssembly parentAssembly
             where assembly.project.id = :projectId
-              and part.partStatus = :status
               and (
-                (part.modeOfPurchase = :purchaseMode and exists (
+                (part.partStatus = :status
+                  and part.modeOfPurchase = :purchaseMode and exists (
                     select workflow.id from ElectricalProcurementWorkflow workflow
                     where workflow.electricalPart = part
                       and workflow.workflowType = :purchaseMode
@@ -93,7 +93,8 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
                       and workflow.qualityStatus = :qualityStatus
                 ))
                 or
-                (part.modeOfPurchase = :manufacturingMode and exists (
+                (part.partStatus = :status
+                  and part.modeOfPurchase = :manufacturingMode and exists (
                     select workflow.id from ElectricalProcurementWorkflow workflow
                     where workflow.electricalPart = part
                       and workflow.workflowType = :manufacturingMode
@@ -101,17 +102,13 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
                       and workflow.qualityStatus = :qualityStatus
                 ))
                 or
-                (part.modeOfPurchase = :stockMode and (
-                    not exists (
-                        select stockItem.id from ElectricalStockItem stockItem
-                        where stockItem.electricalPart = part
-                    )
-                    or exists (
-                        select availableStockItem.id from ElectricalStockItem availableStockItem
-                        where availableStockItem.electricalPart = part
-                          and availableStockItem.availabilityStatus = :availabilityStatus
-                    )
-                ))
+                (part.partStatus = :stockReadyStatus
+                  and part.modeOfPurchase = :stockMode
+                  and exists (
+                    select availableStockItem.id from ElectricalStockItem availableStockItem
+                    where availableStockItem.electricalPart = part
+                      and availableStockItem.availabilityStatus = :availabilityStatus
+                  ))
               )
             order by assembly.id, part.partNumber
             """)
@@ -123,7 +120,8 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
             @Param("qualityStatus") QualityStatus qualityStatus,
             @Param("manufacturingMode") ElectricalModeOfPurchase manufacturingMode,
             @Param("stockMode") ElectricalModeOfPurchase stockMode,
-            @Param("availabilityStatus") AvailabilityStatus availabilityStatus);
+            @Param("availabilityStatus") AvailabilityStatus availabilityStatus,
+            @Param("stockReadyStatus") ElectricalPartStatus stockReadyStatus);
 
     @Query("""
             select part from ElectricalPart part
@@ -131,9 +129,9 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
             left join fetch assembly.parentAssembly parentAssembly
             where assembly.project.id = :projectId
               and part.id = :partId
-              and part.partStatus = :status
               and (
-                (part.modeOfPurchase = :purchaseMode and exists (
+                (part.partStatus = :status
+                  and part.modeOfPurchase = :purchaseMode and exists (
                     select workflow.id from ElectricalProcurementWorkflow workflow
                     where workflow.electricalPart = part
                       and workflow.workflowType = :purchaseMode
@@ -141,7 +139,8 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
                       and workflow.qualityStatus = :qualityStatus
                 ))
                 or
-                (part.modeOfPurchase = :manufacturingMode and exists (
+                (part.partStatus = :status
+                  and part.modeOfPurchase = :manufacturingMode and exists (
                     select workflow.id from ElectricalProcurementWorkflow workflow
                     where workflow.electricalPart = part
                       and workflow.workflowType = :manufacturingMode
@@ -149,17 +148,13 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
                       and workflow.qualityStatus = :qualityStatus
                 ))
                 or
-                (part.modeOfPurchase = :stockMode and (
-                    not exists (
-                        select stockItem.id from ElectricalStockItem stockItem
-                        where stockItem.electricalPart = part
-                    )
-                    or exists (
-                        select availableStockItem.id from ElectricalStockItem availableStockItem
-                        where availableStockItem.electricalPart = part
-                          and availableStockItem.availabilityStatus = :availabilityStatus
-                    )
-                ))
+                (part.partStatus = :stockReadyStatus
+                  and part.modeOfPurchase = :stockMode
+                  and exists (
+                    select availableStockItem.id from ElectricalStockItem availableStockItem
+                    where availableStockItem.electricalPart = part
+                      and availableStockItem.availabilityStatus = :availabilityStatus
+                  ))
               )
             """)
     Optional<ElectricalPart> findReadyForAssembly(
@@ -171,5 +166,6 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
             @Param("qualityStatus") QualityStatus qualityStatus,
             @Param("manufacturingMode") ElectricalModeOfPurchase manufacturingMode,
             @Param("stockMode") ElectricalModeOfPurchase stockMode,
-            @Param("availabilityStatus") AvailabilityStatus availabilityStatus);
+            @Param("availabilityStatus") AvailabilityStatus availabilityStatus,
+            @Param("stockReadyStatus") ElectricalPartStatus stockReadyStatus);
 }

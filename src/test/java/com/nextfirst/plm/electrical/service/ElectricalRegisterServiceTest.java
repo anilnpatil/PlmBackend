@@ -31,6 +31,7 @@ import com.nextfirst.plm.electrical.entity.ElectricalPart;
 import com.nextfirst.plm.electrical.entity.ElectricalPartStatus;
 import com.nextfirst.plm.electrical.repository.ElectricalAssemblyRepository;
 import com.nextfirst.plm.electrical.repository.ElectricalPartRepository;
+import com.nextfirst.plm.electrical.repository.ElectricalStockItemRepository;
 import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.repository.ProjectRepository;
 
@@ -40,8 +41,10 @@ class ElectricalRegisterServiceTest {
     private final ProjectRepository projectRepository = mock(ProjectRepository.class);
     private final AuthorizationService authorizationService = mock(AuthorizationService.class);
     private final AuthAuditService auditService = mock(AuthAuditService.class);
+    private final ElectricalStockItemRepository stockRepository = mock(ElectricalStockItemRepository.class);
     private final ElectricalRegisterService service = new ElectricalRegisterService(
-            assemblyRepository, partRepository, projectRepository, authorizationService, auditService);
+            assemblyRepository, partRepository, projectRepository, authorizationService, auditService,
+            stockRepository);
 
     private Projects project;
     private Authentication authentication;
