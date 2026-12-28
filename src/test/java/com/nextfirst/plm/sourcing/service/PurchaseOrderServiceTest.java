@@ -48,13 +48,61 @@ import com.nextfirst.plm.sourcing.entity.PurchaseOrderDocumentStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderFlow;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
+import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
+import com.nextfirst.plm.sourcing.entity.ProjectStockItem;
 import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseOrderDocumentLineRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseOrderDocumentRepository;
+import com.nextfirst.plm.sourcing.repository.ProjectStockItemRepository;
+import com.nextfirst.plm.electrical.repository.ElectricalStockItemRepository;
 import com.nextfirst.plm.supplier.entity.Supplier;
 
 class PurchaseOrderServiceTest {
+    @Test
+    void preventsPurchaseOrderDraftCreationWhileStoreCheckIsPending(@TempDir Path storageRoot) {
+        ProjectRepository projects = mock(ProjectRepository.class);
+        DesignPartsRepository parts = mock(DesignPartsRepository.class);
+        PurchaseComponentWorkflowRepository workflows = mock(PurchaseComponentWorkflowRepository.class);
+        ManufacturingComponentWorkflowRepository manufacturingWorkflows =
+                mock(ManufacturingComponentWorkflowRepository.class);
+        ElectricalPartRepository electricalParts = mock(ElectricalPartRepository.class);
+        ElectricalProcurementWorkflowRepository electricalWorkflows =
+                mock(ElectricalProcurementWorkflowRepository.class);
+        PurchaseOrderDocumentRepository documents = mock(PurchaseOrderDocumentRepository.class);
+        PurchaseOrderDocumentLineRepository lines = mock(PurchaseOrderDocumentLineRepository.class);
+        ProjectStockItemRepository stockItems = mock(ProjectStockItemRepository.class);
+        AuthorizationService authorizationService = mock(AuthorizationService.class);
+        Projects project = new Projects();
+        ReflectionTestUtils.setField(project, "id", 7L);
+        when(projects.findById(7L)).thenReturn(Optional.of(project));
+        when(authorizationService.hasProjectPermission(any(), eq(7L),
+                eq("PURCHASE_COMPONENTS_UPDATE"), eq("PURCHASE"))).thenReturn(true);
+        DesignParts part = new DesignParts();
+        part.setPartNumber("PART-101");
+        part.setPartName("Assembly part");
+        part.setQuantity(new BigDecimal("2.000"));
+        part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        when(parts.findForUpdate(101L, 7L)).thenReturn(Optional.of(part));
+        when(lines.existsByComponentTypeAndComponentId("MECHANICAL", 101L)).thenReturn(false);
+        ProjectStockItem stockItem = new ProjectStockItem();
+        stockItem.setAvailabilityStatus(AvailabilityStatus.PENDING_CONFIRMATION);
+        when(stockItems.findByDesignPartId(101L)).thenReturn(Optional.of(stockItem));
+        PurchaseOrderService service = new PurchaseOrderService(
+                projects, parts, workflows, manufacturingWorkflows, electricalParts, electricalWorkflows,
+                documents, lines, stockItems, mock(ElectricalStockItemRepository.class),
+                mock(PurchaseOrderPdfGenerator.class), mock(AuthAuditService.class), authorizationService,
+                storageRoot.toString());
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.createDrafts(
+                        7L, PurchaseOrderDiscipline.MECHANICAL, PurchaseOrderFlow.PURCHASE,
+                        request(101L), authentication()));
+
+        assertTrue(error.getMessage().contains("pending store check"));
+    }
+
     @Test
     void preventsDraftCreationWhenSupplierProfileIsIncomplete(@TempDir Path storageRoot) {
         ProjectRepository projects = mock(ProjectRepository.class);
@@ -87,6 +135,7 @@ class PurchaseOrderServiceTest {
         part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
         part.setPartStatus(PartStatus.READY_TO_PURCHASE);
         when(parts.findByIdAndMainAssemblyProjectId(101L, 7L)).thenReturn(Optional.of(part));
+        when(parts.findForUpdate(101L, 7L)).thenReturn(Optional.of(part));
 
         PurchaseComponentWorkflow workflow = new PurchaseComponentWorkflow();
         workflow.setDesignPart(part);
@@ -100,6 +149,7 @@ class PurchaseOrderServiceTest {
 
         PurchaseOrderService service = new PurchaseOrderService(
                 projects, parts, workflows, manufacturingWorkflows, electricalParts, electricalWorkflows, documents, lines,
+                mock(ProjectStockItemRepository.class), mock(ElectricalStockItemRepository.class),
                 mock(PurchaseOrderPdfGenerator.class), auditService, authorizationService, storageRoot.toString());
         Authentication authentication = mock(Authentication.class);
         when(authentication.getName()).thenReturn("buyer@example.com");
@@ -157,6 +207,8 @@ class PurchaseOrderServiceTest {
                 electricalWorkflows,
                 documents,
                 lines,
+                mock(ProjectStockItemRepository.class),
+                mock(ElectricalStockItemRepository.class),
                 new PurchaseOrderPdfGenerator(),
                 auditService,
                 authorizationService,
@@ -213,6 +265,7 @@ class PurchaseOrderServiceTest {
         part.setModeOfPurchase(ModeOfPurchase.MANUFACTURE);
         part.setPartStatus(PartStatus.READY_TO_PURCHASE);
         when(parts.findByIdAndMainAssemblyProjectId(101L, project.getId())).thenReturn(Optional.of(part));
+        when(parts.findForUpdate(101L, project.getId())).thenReturn(Optional.of(part));
         DesignParts secondPart = new DesignParts();
         secondPart.setPartNumber("MAN-102");
         secondPart.setPartName("Second manufactured component");
@@ -220,6 +273,7 @@ class PurchaseOrderServiceTest {
         secondPart.setModeOfPurchase(ModeOfPurchase.MANUFACTURE);
         secondPart.setPartStatus(PartStatus.READY_TO_PURCHASE);
         when(parts.findByIdAndMainAssemblyProjectId(102L, project.getId())).thenReturn(Optional.of(secondPart));
+        when(parts.findForUpdate(102L, project.getId())).thenReturn(Optional.of(secondPart));
 
         ManufacturingComponentWorkflow workflow = manufacturingWorkflow(part, supplier);
         when(manufacturingWorkflows.findByDesignPartId(101L)).thenReturn(Optional.of(workflow));
@@ -232,7 +286,8 @@ class PurchaseOrderServiceTest {
 
         PurchaseOrderService service = new PurchaseOrderService(
                 projects, parts, purchaseWorkflows, manufacturingWorkflows, electricalParts, electricalWorkflows,
-                documents, lines, new PurchaseOrderPdfGenerator(), auditService, authorizationService,
+                documents, lines, mock(ProjectStockItemRepository.class), mock(ElectricalStockItemRepository.class),
+                new PurchaseOrderPdfGenerator(), auditService, authorizationService,
                 storageRoot.toString());
         Authentication authentication = authentication();
 
@@ -286,6 +341,7 @@ class PurchaseOrderServiceTest {
         part.setModeOfPurchase(ElectricalModeOfPurchase.MANUFACTURE);
         part.setPartStatus(ElectricalPartStatus.READY_TO_PURCHASE);
         when(electricalParts.findByIdAndAssemblyProjectId(101L, project.getId())).thenReturn(Optional.of(part));
+        when(electricalParts.findForUpdate(101L, project.getId())).thenReturn(Optional.of(part));
 
         ElectricalProcurementWorkflow workflow = electricalManufacturingWorkflow(part, supplier);
         when(electricalWorkflows.findByElectricalPartIdAndWorkflowType(
@@ -296,7 +352,8 @@ class PurchaseOrderServiceTest {
 
         PurchaseOrderService service = new PurchaseOrderService(
                 projects, parts, purchaseWorkflows, manufacturingWorkflows, electricalParts, electricalWorkflows,
-                documents, lines, new PurchaseOrderPdfGenerator(), auditService, authorizationService,
+                documents, lines, mock(ProjectStockItemRepository.class), mock(ElectricalStockItemRepository.class),
+                new PurchaseOrderPdfGenerator(), auditService, authorizationService,
                 storageRoot.toString());
         Authentication authentication = authentication();
 
@@ -403,6 +460,7 @@ class PurchaseOrderServiceTest {
         part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
         part.setPartStatus(PartStatus.READY_TO_PURCHASE);
         when(parts.findByIdAndMainAssemblyProjectId(componentId, project.getId())).thenReturn(Optional.of(part));
+        when(parts.findForUpdate(componentId, project.getId())).thenReturn(Optional.of(part));
 
         PurchaseComponentWorkflow workflow = new PurchaseComponentWorkflow();
         workflow.setDesignPart(part);

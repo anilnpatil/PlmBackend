@@ -10,6 +10,11 @@ public final class ProcurementWorkflowValidator {
 
     public static void validate(ProcurementWorkflowRequest request) {
         if (request.quotationStatus() != QuotationStatus.NOT_REQUESTED
+                && request.supplierId() == null
+                && (request.supplierName() == null || request.supplierName().isBlank())) {
+            throw new IllegalArgumentException("Select a supplier before updating quotation status");
+        }
+        if (request.quotationStatus() != QuotationStatus.NOT_REQUESTED
                 && request.quotationRequestedDate() == null) {
             throw new IllegalArgumentException("A quotation request date is required once a quotation is requested");
         }

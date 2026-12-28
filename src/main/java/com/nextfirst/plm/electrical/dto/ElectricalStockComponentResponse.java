@@ -20,5 +20,6 @@ public record ElectricalStockComponentResponse(
         String unavailabilityReason,
         String confirmedBy,
         Instant confirmedAt,
-        Long version) {
+        Long version,
+        boolean storeCheck) {
 }

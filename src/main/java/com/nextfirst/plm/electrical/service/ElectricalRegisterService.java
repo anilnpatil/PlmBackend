@@ -168,8 +168,10 @@ public class ElectricalRegisterService {
             ElectricalPart part, ElectricalModeOfPurchase nextMode, BigDecimal nextQuantity) {
         ElectricalStockItem stockItem = stockRepository.findByElectricalPartId(part.getId()).orElse(null);
         if (nextMode == ElectricalModeOfPurchase.STOCK) {
-            if (stockItem != null && stockItem.getRequiredQuantity() != null
-                    && stockItem.getRequiredQuantity().compareTo(nextQuantity) != 0) {
+            if (stockItem != null && (stockItem.getRequiredQuantity() == null
+                    || stockItem.getRequiredQuantity().compareTo(nextQuantity) != 0
+                    || part.getModeOfPurchase() != ElectricalModeOfPurchase.STOCK
+                            && stockItem.getAvailabilityStatus() != AvailabilityStatus.PENDING_CONFIRMATION)) {
                 stockItem.setRequiredQuantity(nextQuantity);
                 stockItem.setAvailabilityStatus(AvailabilityStatus.PENDING_CONFIRMATION);
                 stockItem.setUnavailabilityReason(null);
@@ -190,6 +192,19 @@ public class ElectricalRegisterService {
                 throw new IllegalArgumentException(
                         "The full quantity is available in Project Stock. Keep the Stock source or update its confirmation first.");
             }
+        }
+        if (nextMode == ElectricalModeOfPurchase.PURCHASE
+                && stockItem.getAvailabilityStatus() != AvailabilityStatus.AVAILABLE
+                && (stockItem.getRequiredQuantity() == null
+                        || stockItem.getRequiredQuantity().compareTo(nextQuantity) != 0)) {
+            stockItem.setRequiredQuantity(nextQuantity);
+            stockItem.setAvailabilityStatus(AvailabilityStatus.PENDING_CONFIRMATION);
+            stockItem.setUnavailabilityReason(null);
+            stockItem.setConfirmedBy(null);
+            stockItem.setConfirmedAt(null);
+            stockRepository.save(stockItem);
+            auditService.record("ELECTRICAL_STOCK_CONFIRMATION_RESET", "ELECTRICAL_STOCK_ITEM",
+                    stockItem.getId(), part.getPartNumber() + ": required quantity changed");
         }
     }
 

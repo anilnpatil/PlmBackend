@@ -8,6 +8,7 @@ import com.nextfirst.plm.sourcing.entity.PartReceivedStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QualityStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
+import com.nextfirst.plm.sourcing.entity.StoreStatus;
 
 public record ElectricalProcurementComponentResponse(
         Long electricalPartId,
@@ -39,5 +40,7 @@ public record ElectricalProcurementComponentResponse(
         LocalDate partReceivingDate,
         PartReceivedStatus partReceivedStatus,
         String storeInwardNumber,
-        QualityStatus qualityStatus) {
+        QualityStatus qualityStatus,
+        StoreStatus storeStatus,
+        String storeCheckReason) {
 }

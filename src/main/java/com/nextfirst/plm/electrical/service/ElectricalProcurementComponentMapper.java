@@ -4,6 +4,7 @@ import com.nextfirst.plm.electrical.dto.ElectricalProcurementComponentResponse;
 import com.nextfirst.plm.electrical.entity.ElectricalAssembly;
 import com.nextfirst.plm.electrical.entity.ElectricalPart;
 import com.nextfirst.plm.electrical.entity.ElectricalProcurementWorkflow;
+import com.nextfirst.plm.sourcing.entity.StoreStatus;
 
 public final class ElectricalProcurementComponentMapper {
     private ElectricalProcurementComponentMapper() {
@@ -45,6 +46,8 @@ public final class ElectricalProcurementComponentMapper {
                 workflow == null ? null : workflow.getPartReceivingDate(),
                 workflow == null ? null : workflow.getPartReceivedStatus(),
                 workflow == null ? null : workflow.getStoreInwardNumber(),
-                workflow == null ? null : workflow.getQualityStatus());
+                workflow == null ? null : workflow.getQualityStatus(),
+                StoreStatus.NOT_CHECKED,
+                null);
     }
 }

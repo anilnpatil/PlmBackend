@@ -4,9 +4,11 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import jakarta.persistence.LockModeType;
 import com.nextfirst.plm.electrical.entity.ElectricalPart;
 import com.nextfirst.plm.electrical.entity.ElectricalModeOfPurchase;
 import com.nextfirst.plm.electrical.entity.ElectricalPartStatus;
@@ -19,6 +21,14 @@ public interface ElectricalPartRepository extends JpaRepository<ElectricalPart, 
     List<ElectricalPart> findByAssemblyIdOrderByPartNumber(Long assemblyId);
     Optional<ElectricalPart> findByIdAndAssemblyProjectId(Long id, Long projectId);
     boolean existsByAssemblyIdAndPartNumberIgnoreCase(Long assemblyId, String partNumber);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select part from ElectricalPart part
+            where part.id = :partId and part.assembly.project.id = :projectId
+            """)
+    Optional<ElectricalPart> findForUpdate(
+            @Param("partId") Long partId, @Param("projectId") Long projectId);
 
     @Query("""
             select part from ElectricalPart part

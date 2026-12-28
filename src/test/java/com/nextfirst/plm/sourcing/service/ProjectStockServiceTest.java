@@ -2,6 +2,7 @@ package com.nextfirst.plm.sourcing.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -61,6 +62,7 @@ class ProjectStockServiceTest {
 
         when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
         when(partsRepository.findByIdAndMainAssemblyProjectId(31L, 7L)).thenReturn(Optional.of(part));
+        when(partsRepository.findForUpdate(31L, 7L)).thenReturn(Optional.of(part));
         when(stockRepository.findByDesignPartId(31L)).thenReturn(Optional.empty());
         when(stockRepository.save(any(ProjectStockItem.class))).thenAnswer(invocation -> {
             ProjectStockItem item = invocation.getArgument(0);
@@ -91,5 +93,64 @@ class ProjectStockServiceTest {
         assertThrows(IllegalArgumentException.class, () -> service.update(
                 7L, 31L, new ProjectStockUpdateRequest(
                         null, false, " ", null), storeUser));
+    }
+
+    @Test
+    void pendingPurchaseStoreCheckAppearsInProjectStockQueue() {
+        part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        ProjectStockItem stockItem = new ProjectStockItem();
+        stockItem.setDesignPart(part);
+        ReflectionTestUtils.setField(stockItem, "id", 72L);
+        when(partsRepository.findReadyForMode(
+                7L, ModeOfPurchase.STOCK, PartStatus.AVAILABLE_IN_STOCK, false)).thenReturn(java.util.List.of());
+        when(partsRepository.findReadyForMode(
+                7L, ModeOfPurchase.PURCHASE, PartStatus.READY_TO_PURCHASE, true)).thenReturn(java.util.List.of(part));
+        when(stockRepository.findByDesignPartIdIn(java.util.List.of(31L))).thenReturn(java.util.List.of(stockItem));
+
+        var result = service.components(7L, storeUser);
+
+        assertEquals(1, result.size());
+        assertTrue(result.get(0).storeCheck());
+        assertEquals(AvailabilityStatus.PENDING_CONFIRMATION, result.get(0).availabilityStatus());
+    }
+
+    @Test
+    void availablePurchaseStoreCheckMovesPartIntoAssemblyEligibleStock() {
+        part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        ProjectStockItem stockItem = new ProjectStockItem();
+        stockItem.setDesignPart(part);
+        stockItem.setRequiredQuantity(part.getQuantity());
+        ReflectionTestUtils.setField(stockItem, "id", 72L);
+        when(stockRepository.findByDesignPartId(31L)).thenReturn(Optional.of(stockItem));
+
+        var result = service.update(
+                7L, 31L, new ProjectStockUpdateRequest(null, true, null, 0L), storeUser);
+
+        assertEquals(ModeOfPurchase.STOCK, part.getModeOfPurchase());
+        assertEquals(PartStatus.AVAILABLE_IN_STOCK, part.getPartStatus());
+        assertEquals(AvailabilityStatus.AVAILABLE, result.availabilityStatus());
+        assertTrue(!result.storeCheck());
+    }
+
+    @Test
+    void unavailablePurchaseStoreCheckReturnsPartToPurchaseWithoutChangingItsSource() {
+        part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        ProjectStockItem stockItem = new ProjectStockItem();
+        stockItem.setDesignPart(part);
+        stockItem.setRequiredQuantity(part.getQuantity());
+        ReflectionTestUtils.setField(stockItem, "id", 72L);
+        when(stockRepository.findByDesignPartId(31L)).thenReturn(Optional.of(stockItem));
+
+        var result = service.update(
+                7L, 31L,
+                new ProjectStockUpdateRequest(null, false, "Insufficient store quantity", 0L), storeUser);
+
+        assertEquals(ModeOfPurchase.PURCHASE, part.getModeOfPurchase());
+        assertEquals(PartStatus.READY_TO_PURCHASE, part.getPartStatus());
+        assertEquals(AvailabilityStatus.UNAVAILABLE, result.availabilityStatus());
+        assertTrue(result.storeCheck());
     }
 }

@@ -48,6 +48,15 @@ public class ElectricalWorkflowController {
         return workflowService.updatePurchaseComponent(projectId, electricalPartId, request, authentication);
     }
 
+    @PostMapping("/purchase/components/{electricalPartId}/store-check")
+    @ResponseStatus(HttpStatus.OK)
+    public ElectricalProcurementComponentResponse requestPurchaseStoreCheck(
+            @P("projectId") @PathVariable Long projectId,
+            @PathVariable Long electricalPartId,
+            Authentication authentication) {
+        return workflowService.requestPurchaseStoreCheck(projectId, electricalPartId, authentication);
+    }
+
     @GetMapping("/manufacturing/components")
     public List<ElectricalProcurementComponentResponse> manufacturingComponents(
             @P("projectId") @PathVariable Long projectId,

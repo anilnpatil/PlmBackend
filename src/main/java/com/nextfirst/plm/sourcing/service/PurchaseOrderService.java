@@ -53,11 +53,14 @@ import com.nextfirst.plm.sourcing.entity.PurchaseOrderDocumentStatus;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderFlow;
 import com.nextfirst.plm.sourcing.entity.PurchaseOrderStatus;
 import com.nextfirst.plm.sourcing.entity.QuotationStatus;
+import com.nextfirst.plm.sourcing.entity.AvailabilityStatus;
+import com.nextfirst.plm.sourcing.repository.ProjectStockItemRepository;
 import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseOrderDocumentLineRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseOrderDocumentRepository;
 import com.nextfirst.plm.supplier.entity.Supplier;
+import com.nextfirst.plm.electrical.repository.ElectricalStockItemRepository;
 
 @Service
 public class PurchaseOrderService {
@@ -69,6 +72,8 @@ public class PurchaseOrderService {
     private final ElectricalProcurementWorkflowRepository electricalWorkflowRepository;
     private final PurchaseOrderDocumentRepository documentRepository;
     private final PurchaseOrderDocumentLineRepository lineRepository;
+    private final ProjectStockItemRepository projectStockItemRepository;
+    private final ElectricalStockItemRepository electricalStockItemRepository;
     private final PurchaseOrderPdfGenerator pdfGenerator;
     private final AuthAuditService auditService;
     private final AuthorizationService authorizationService;
@@ -83,6 +88,8 @@ public class PurchaseOrderService {
             ElectricalProcurementWorkflowRepository electricalWorkflowRepository,
             PurchaseOrderDocumentRepository documentRepository,
             PurchaseOrderDocumentLineRepository lineRepository,
+            ProjectStockItemRepository projectStockItemRepository,
+            ElectricalStockItemRepository electricalStockItemRepository,
             PurchaseOrderPdfGenerator pdfGenerator,
             AuthAuditService auditService,
             AuthorizationService authorizationService,
@@ -95,6 +102,8 @@ public class PurchaseOrderService {
         this.electricalWorkflowRepository = electricalWorkflowRepository;
         this.documentRepository = documentRepository;
         this.lineRepository = lineRepository;
+        this.projectStockItemRepository = projectStockItemRepository;
+        this.electricalStockItemRepository = electricalStockItemRepository;
         this.pdfGenerator = pdfGenerator;
         this.auditService = auditService;
         this.authorizationService = authorizationService;
@@ -182,6 +191,7 @@ public class PurchaseOrderService {
         }
         LocalDate releaseDate = LocalDate.now();
         for (PurchaseOrderDocumentLine line : lineRepository.findByPurchaseOrderIdOrderById(documentId)) {
+            requireNoPendingStoreCheck(discipline, workflowType, line.getComponentId());
             if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
                 if (workflowType == PurchaseOrderFlow.PURCHASE) {
                     PurchaseComponentWorkflow workflow = purchaseWorkflowRepository
@@ -445,8 +455,9 @@ public class PurchaseOrderService {
             PurchaseOrderFlow workflowType,
             Long componentId) {
         if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
-            DesignParts part = designPartsRepository.findByIdAndMainAssemblyProjectId(componentId, project.getId())
+            DesignParts part = designPartsRepository.findForUpdate(componentId, project.getId())
                     .orElseThrow(() -> new DesignResourceNotFoundException("Part", componentId));
+            requireNoPendingStoreCheck(discipline, workflowType, componentId);
             ModeOfPurchase expectedMode = workflowType == PurchaseOrderFlow.PURCHASE
                     ? ModeOfPurchase.PURCHASE : ModeOfPurchase.MANUFACTURE;
             if (part.getModeOfPurchase() != expectedMode
@@ -479,8 +490,9 @@ public class PurchaseOrderService {
                     unitPrice);
         }
 
-        ElectricalPart part = electricalPartRepository.findByIdAndAssemblyProjectId(componentId, project.getId())
+        ElectricalPart part = electricalPartRepository.findForUpdate(componentId, project.getId())
                 .orElseThrow(() -> new DesignResourceNotFoundException("Electrical part", componentId));
+        requireNoPendingStoreCheck(discipline, workflowType, componentId);
         ElectricalModeOfPurchase expectedMode = electricalWorkflowType(workflowType);
         if (part.getModeOfPurchase() != expectedMode
                 || part.getPartStatus() != ElectricalPartStatus.READY_TO_PURCHASE) {
@@ -512,8 +524,9 @@ public class PurchaseOrderService {
             throw new IllegalArgumentException("A selected component is already part of a saved purchase order.");
         }
         if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
-            DesignParts part = designPartsRepository.findByIdAndMainAssemblyProjectId(componentId, project.getId())
+            DesignParts part = designPartsRepository.findForUpdate(componentId, project.getId())
                     .orElseThrow(() -> new DesignResourceNotFoundException("Part", componentId));
+            requireNoPendingStoreCheck(discipline, workflowType, componentId);
             ModeOfPurchase expectedMode = workflowType == PurchaseOrderFlow.PURCHASE
                     ? ModeOfPurchase.PURCHASE : ModeOfPurchase.MANUFACTURE;
             boolean correctMode = part.getModeOfPurchase() == expectedMode
@@ -546,8 +559,9 @@ public class PurchaseOrderService {
                     unitPrice);
         }
 
-        ElectricalPart part = electricalPartRepository.findByIdAndAssemblyProjectId(componentId, project.getId())
+        ElectricalPart part = electricalPartRepository.findForUpdate(componentId, project.getId())
                 .orElseThrow(() -> new DesignResourceNotFoundException("Electrical part", componentId));
+        requireNoPendingStoreCheck(discipline, workflowType, componentId);
         ElectricalModeOfPurchase expectedMode = electricalWorkflowType(workflowType);
         boolean correctMode = part.getModeOfPurchase() == expectedMode
                 || workflowType == PurchaseOrderFlow.PURCHASE && part.getModeOfPurchase() == null;
@@ -568,6 +582,24 @@ public class PurchaseOrderService {
                 project.getProjectNumber(),
                 part.getQuantity(),
                 workflow.getNegotiationPrice());
+    }
+
+    private void requireNoPendingStoreCheck(
+            PurchaseOrderDiscipline discipline, PurchaseOrderFlow workflowType, Long componentId) {
+        if (workflowType != PurchaseOrderFlow.PURCHASE) {
+            return;
+        }
+        boolean pending = discipline == PurchaseOrderDiscipline.MECHANICAL
+                ? projectStockItemRepository.findByDesignPartId(componentId)
+                        .map(item -> item.getAvailabilityStatus() == AvailabilityStatus.PENDING_CONFIRMATION)
+                        .orElse(false)
+                : electricalStockItemRepository.findByElectricalPartId(componentId)
+                        .map(item -> item.getAvailabilityStatus() == AvailabilityStatus.PENDING_CONFIRMATION)
+                        .orElse(false);
+        if (pending) {
+            throw new IllegalArgumentException(
+                    "Complete or cancel the pending store check before adding the part to a purchase order.");
+        }
     }
 
     private PurchaseOrderDocumentLine line(

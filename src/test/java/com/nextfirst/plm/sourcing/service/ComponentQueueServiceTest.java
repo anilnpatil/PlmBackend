@@ -2,6 +2,7 @@ package com.nextfirst.plm.sourcing.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,6 +13,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.nextfirst.plm.auth.service.AuthAuditService;
@@ -24,9 +26,12 @@ import com.nextfirst.plm.design.repository.DesignPartsRepository;
 import com.nextfirst.plm.project.entity.Projects;
 import com.nextfirst.plm.project.repository.ProjectRepository;
 import com.nextfirst.plm.sourcing.entity.PurchaseComponentWorkflow;
+import com.nextfirst.plm.sourcing.entity.ProjectStockItem;
+import com.nextfirst.plm.sourcing.entity.StoreStatus;
 import com.nextfirst.plm.sourcing.repository.ManufacturingComponentWorkflowRepository;
 import com.nextfirst.plm.sourcing.repository.ProjectStockItemRepository;
 import com.nextfirst.plm.sourcing.repository.PurchaseComponentWorkflowRepository;
+import com.nextfirst.plm.sourcing.repository.PurchaseOrderDocumentLineRepository;
 import com.nextfirst.plm.supplier.entity.Supplier;
 import com.nextfirst.plm.supplier.repository.SupplierRepository;
 
@@ -37,6 +42,8 @@ class ComponentQueueServiceTest {
     private final ManufacturingComponentWorkflowRepository manufacturingWorkflowRepository =
             mock(ManufacturingComponentWorkflowRepository.class);
     private final ProjectStockItemRepository stockItemRepository = mock(ProjectStockItemRepository.class);
+    private final PurchaseOrderDocumentLineRepository purchaseOrderLineRepository =
+            mock(PurchaseOrderDocumentLineRepository.class);
     private final ProjectRepository projectRepository = mock(ProjectRepository.class);
     private final AuthAuditService auditService = mock(AuthAuditService.class);
     private final SupplierRepository supplierRepository = mock(SupplierRepository.class);
@@ -58,12 +65,46 @@ class ComponentQueueServiceTest {
     void purchaseQueueUsesPurchaseModeAndReadyStatus() {
         PurchaseComponentsService service = new PurchaseComponentsService(
                 designPartsRepository, purchaseWorkflowRepository, projectRepository, auditService,
-                supplierSelectionResolver);
+                supplierSelectionResolver, stockItemRepository, purchaseOrderLineRepository);
 
         assertTrue(service.components(42L, null).isEmpty());
 
         verify(designPartsRepository).findReadyForMode(
                 42L, ModeOfPurchase.PURCHASE, PartStatus.READY_TO_PURCHASE, true);
+    }
+
+    @Test
+    void purchaseStoreCheckQueuesThePartAndReturnsItsPendingStatus() {
+        DesignMainAssembly mainAssembly = new DesignMainAssembly();
+        mainAssembly.setAssemblyNumber("MAIN-42");
+        mainAssembly.setName("Pump assembly");
+        DesignParts part = new DesignParts();
+        ReflectionTestUtils.setField(part, "id", 101L);
+        part.setMainAssembly(mainAssembly);
+        part.setPartNumber("P-101");
+        part.setPartName("Bearing");
+        part.setQuantity(new BigDecimal("2.000"));
+        part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+        part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+        when(designPartsRepository.findForUpdate(101L, 42L)).thenReturn(Optional.of(part));
+        when(stockItemRepository.findByDesignPartId(101L)).thenReturn(Optional.empty());
+        when(purchaseOrderLineRepository.existsByComponentTypeAndComponentId("MECHANICAL", 101L))
+                .thenReturn(false);
+        when(stockItemRepository.save(any(ProjectStockItem.class))).thenAnswer(invocation -> {
+            ProjectStockItem item = invocation.getArgument(0);
+            ReflectionTestUtils.setField(item, "id", 73L);
+            return item;
+        });
+        PurchaseComponentsService service = new PurchaseComponentsService(
+                designPartsRepository, purchaseWorkflowRepository, projectRepository, auditService,
+                supplierSelectionResolver, stockItemRepository, purchaseOrderLineRepository);
+
+        var result = service.requestStoreCheck(42L, 101L, null);
+
+        assertEquals(StoreStatus.PENDING, result.storeStatus());
+        ArgumentCaptor<ProjectStockItem> stockItem = ArgumentCaptor.forClass(ProjectStockItem.class);
+        verify(stockItemRepository).save(stockItem.capture());
+        assertEquals(new BigDecimal("2.000"), stockItem.getValue().getRequiredQuantity());
     }
 
     @Test
@@ -117,7 +158,7 @@ class ComponentQueueServiceTest {
 
         PurchaseComponentsService service = new PurchaseComponentsService(
                 designPartsRepository, purchaseWorkflowRepository, projectRepository, auditService,
-                supplierSelectionResolver);
+                supplierSelectionResolver, stockItemRepository, purchaseOrderLineRepository);
 
         var components = service.components(42L, null);
 

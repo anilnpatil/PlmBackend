@@ -14,6 +14,27 @@ import com.nextfirst.plm.sourcing.entity.QuotationStatus;
 
 class ProcurementWorkflowValidatorTest {
     @Test
+    void requiresSelectedSupplierBeforeUpdatingQuotationStatus() {
+        ProcurementWorkflowRequest noSupplier = request(
+                null,
+                QuotationStatus.REQUESTED,
+                LocalDate.of(2026, 10, 1),
+                null,
+                PurchaseOrderStatus.NOT_RELEASED,
+                null);
+        ProcurementWorkflowRequest noQuotation = request(
+                null,
+                QuotationStatus.NOT_REQUESTED,
+                null,
+                null,
+                PurchaseOrderStatus.NOT_RELEASED,
+                null);
+
+        assertThrows(IllegalArgumentException.class, () -> ProcurementWorkflowValidator.validate(noSupplier));
+        assertDoesNotThrow(() -> ProcurementWorkflowValidator.validate(noQuotation));
+    }
+
+    @Test
     void requiresDatesForRequestedAndReceivedQuotations() {
         ProcurementWorkflowRequest request = request(
                 QuotationStatus.REQUESTED, null, null,
@@ -68,7 +89,7 @@ class ProcurementWorkflowValidatorTest {
     private ProcurementWorkflowRequest releaseRequest(
             String quotationNumber, BigDecimal quotationPrice, BigDecimal negotiationPrice) {
         return new ProcurementWorkflowRequest(
-                null,
+                1L,
                 null,
                 QuotationStatus.RECEIVED,
                 quotationNumber,
@@ -88,8 +109,19 @@ class ProcurementWorkflowValidatorTest {
             LocalDate quotationReceivedDate,
             PurchaseOrderStatus purchaseOrderStatus,
             LocalDate purchaseOrderReleasedDate) {
+        return request(1L, quotationStatus, quotationRequestedDate, quotationReceivedDate,
+                purchaseOrderStatus, purchaseOrderReleasedDate);
+    }
+
+    private ProcurementWorkflowRequest request(
+            Long supplierId,
+            QuotationStatus quotationStatus,
+            LocalDate quotationRequestedDate,
+            LocalDate quotationReceivedDate,
+            PurchaseOrderStatus purchaseOrderStatus,
+            LocalDate purchaseOrderReleasedDate) {
         return new ProcurementWorkflowRequest(
-                null,
+                supplierId,
                 null,
                 quotationStatus,
                 null,

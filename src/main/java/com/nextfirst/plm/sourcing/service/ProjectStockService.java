@@ -2,6 +2,7 @@ package com.nextfirst.plm.sourcing.service;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,7 +53,19 @@ public class ProjectStockService {
     public List<ProjectStockComponentResponse> components(
             @P("projectId") Long projectId, Authentication authentication) {
         requireProject(projectId);
-        List<DesignParts> parts = eligibleParts(projectId);
+        List<DesignParts> parts = new ArrayList<>(eligibleParts(projectId));
+        List<DesignParts> purchaseCandidates = designPartsRepository.findReadyForMode(
+                projectId, ModeOfPurchase.PURCHASE, PartStatus.READY_TO_PURCHASE, true);
+        Map<Long, ProjectStockItem> purchaseStockItems = stockRepository.findByDesignPartIdIn(
+                        purchaseCandidates.stream().map(DesignParts::getId).toList())
+                .stream().collect(Collectors.toMap(
+                        item -> item.getDesignPart().getId(), Function.identity()));
+        purchaseCandidates.stream()
+                .filter(part -> purchaseStockItems.containsKey(part.getId())
+                        && purchaseStockItems.get(part.getId()).getAvailabilityStatus()
+                                == AvailabilityStatus.PENDING_CONFIRMATION)
+                .forEach(parts::add);
+        parts.sort(java.util.Comparator.comparing(DesignParts::getPartNumber));
         Map<Long, ProjectStockItem> stockItems = stockRepository.findByDesignPartIdIn(
                         parts.stream().map(DesignParts::getId).toList())
                 .stream().collect(Collectors.toMap(
@@ -72,6 +85,7 @@ public class ProjectStockService {
                 .orElseGet(ProjectStockItem::new);
         boolean created = stockItem.getId() == null;
         validateDecision(part, stockItem, request);
+        boolean storeCheck = part.getModeOfPurchase() == ModeOfPurchase.PURCHASE;
         stockItem.setDesignPart(part);
         stockItem.setTotalWeightKg(request.totalWeightKg());
         stockItem.setRequiredQuantity(part.getQuantity());
@@ -89,14 +103,22 @@ public class ProjectStockService {
                 "PROJECT_STOCK_ITEM", stockItem.getId(),
                 part.getPartNumber() + ": " + stockItem.getAvailabilityStatus());
         if (unavailable) {
-            PartStatus previousStatus = part.getPartStatus();
-            part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
-            part.setPartStatus(PartStatus.READY_TO_PURCHASE);
-            part.setCompletedDate(LocalDate.now());
+            if (!storeCheck) {
+                PartStatus previousStatus = part.getPartStatus();
+                part.setModeOfPurchase(ModeOfPurchase.PURCHASE);
+                part.setPartStatus(PartStatus.READY_TO_PURCHASE);
+                part.setCompletedDate(LocalDate.now());
+                designPartsRepository.save(part);
+                auditService.record("DESIGN_PART_RETURNED_TO_PURCHASE", "DESIGN_PART",
+                        part.getId(), part.getPartNumber() + ": " + previousStatus
+                                + " -> " + PartStatus.READY_TO_PURCHASE);
+            }
+        } else if (storeCheck) {
+            part.setModeOfPurchase(ModeOfPurchase.STOCK);
+            part.setPartStatus(PartStatus.AVAILABLE_IN_STOCK);
             designPartsRepository.save(part);
-            auditService.record("DESIGN_PART_RETURNED_TO_PURCHASE", "DESIGN_PART",
-                    part.getId(), part.getPartNumber() + ": " + previousStatus
-                            + " -> " + PartStatus.READY_TO_PURCHASE);
+            auditService.record("PURCHASE_PART_AVAILABLE_FROM_STORE", "DESIGN_PART",
+                    part.getId(), part.getPartNumber());
         }
         return toResponse(part, stockItem);
     }
@@ -108,12 +130,18 @@ public class ProjectStockService {
 
     private DesignParts requireEligiblePart(Long projectId, Long designPartId) {
         requireProject(projectId);
-        DesignParts part = designPartsRepository.findByIdAndMainAssemblyProjectId(designPartId, projectId)
+        DesignParts part = designPartsRepository.findForUpdate(designPartId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", designPartId));
-        if (part.getModeOfPurchase() != ModeOfPurchase.STOCK
-                || part.getPartStatus() != PartStatus.AVAILABLE_IN_STOCK) {
+        boolean stockPart = part.getModeOfPurchase() == ModeOfPurchase.STOCK
+                && part.getPartStatus() == PartStatus.AVAILABLE_IN_STOCK;
+        boolean pendingPurchaseCheck = part.getModeOfPurchase() == ModeOfPurchase.PURCHASE
+                && part.getPartStatus() == PartStatus.READY_TO_PURCHASE
+                && stockRepository.findByDesignPartId(designPartId)
+                        .map(item -> item.getAvailabilityStatus() == AvailabilityStatus.PENDING_CONFIRMATION)
+                        .orElse(false);
+        if (!stockPart && !pendingPurchaseCheck) {
             throw new IllegalArgumentException(
-                    "Only parts marked ready and assigned to project stock can be updated here");
+                    "Only project stock parts and pending purchase store checks can be updated here");
         }
         return part;
     }
@@ -152,7 +180,8 @@ public class ProjectStockService {
                 stockItem == null ? null : stockItem.getUnavailabilityReason(),
                 stockItem == null ? null : stockItem.getConfirmedBy(),
                 stockItem == null ? null : stockItem.getConfirmedAt(),
-                stockItem == null ? null : stockItem.getVersion());
+                stockItem == null ? null : stockItem.getVersion(),
+                part.getModeOfPurchase() == ModeOfPurchase.PURCHASE);
     }
 
     private static String blankToNull(String value) {
