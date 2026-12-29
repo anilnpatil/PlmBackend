@@ -228,7 +228,9 @@ class PurchaseOrderServiceTest {
         verify(documents, times(2)).saveAndFlush(captor.capture());
         for (PurchaseOrderDocument document : captor.getAllValues()) {
             assertTrue(Files.isRegularFile(Path.of(document.getStoragePath())));
+            assertTrue(document.getStoragePath().contains("600" + java.io.File.separator + "MECHANICAL"));
             assertTrue(document.getStoragePath().contains("MECHANICAL"));
+            assertTrue(document.getStoragePath().contains("PURCHASE"));
             assertEquals(PurchaseOrderCompanyDetails.INVOICE_TO, document.getInvoiceTo());
             assertEquals(PurchaseOrderCompanyDetails.DISPATCH_TO, document.getDispatchTo());
             assertEquals(document.getSupplier().getGstin(), document.getSupplierGstin());

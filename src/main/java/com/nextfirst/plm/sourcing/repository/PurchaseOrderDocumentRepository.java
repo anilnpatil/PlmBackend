@@ -19,6 +19,9 @@ public interface PurchaseOrderDocumentRepository extends JpaRepository<PurchaseO
     @EntityGraph(attributePaths = { "project", "supplier", "lines" })
     Optional<PurchaseOrderDocument> findByIdAndProjectId(Long id, Long projectId);
 
+    @EntityGraph(attributePaths = { "project" })
+    List<PurchaseOrderDocument> findAllByOrderByIdAsc();
+
     @Query(value = "SELECT nextval('purchase_order_number_seq')", nativeQuery = true)
     Long nextOrderNumberSequence();
 }

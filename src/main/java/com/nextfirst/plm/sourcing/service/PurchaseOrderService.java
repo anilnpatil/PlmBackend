@@ -386,7 +386,8 @@ public class PurchaseOrderService {
         document.setTotalAmount(total.setScale(2, RoundingMode.HALF_UP));
         String fileName = "PO-" + poNumber + ".pdf";
         document.setFileName(fileName);
-        Path outputPath = storageDirectory(project, discipline).resolve(fileName);
+        Path outputPath = PurchaseOrderStoragePaths.directory(storageRoot, project, discipline, workflowType)
+                .resolve(fileName);
         document.setStoragePath(outputPath.toString());
         document = documentRepository.saveAndFlush(document);
 
@@ -749,16 +750,6 @@ public class PurchaseOrderService {
     private ElectricalModeOfPurchase electricalWorkflowType(PurchaseOrderFlow workflowType) {
         return workflowType == PurchaseOrderFlow.PURCHASE
                 ? ElectricalModeOfPurchase.PURCHASE : ElectricalModeOfPurchase.MANUFACTURE;
-    }
-
-    private Path storageDirectory(Projects project, PurchaseOrderDiscipline discipline) {
-        String projectFolder = project.getId() + "-" + project.getProjectNumber()
-                .replaceAll("[^A-Za-z0-9._-]", "_");
-        Path directory = storageRoot.resolve(projectFolder).resolve(discipline.name()).normalize();
-        if (!directory.startsWith(storageRoot)) {
-            throw new IllegalStateException("The configured document path is invalid.");
-        }
-        return directory;
     }
 
     private void persistPdf(Path outputPath, byte[] pdf) {
