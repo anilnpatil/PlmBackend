@@ -104,6 +104,51 @@ class PurchaseOrderServiceTest {
     }
 
     @Test
+    void preventsPurchaseOrderDraftCreationForPartsAlreadyAvailableInStore(@TempDir Path storageRoot) {
+        ProjectRepository projects = mock(ProjectRepository.class);
+        DesignPartsRepository parts = mock(DesignPartsRepository.class);
+        PurchaseComponentWorkflowRepository workflows = mock(PurchaseComponentWorkflowRepository.class);
+        ManufacturingComponentWorkflowRepository manufacturingWorkflows =
+                mock(ManufacturingComponentWorkflowRepository.class);
+        ElectricalPartRepository electricalParts = mock(ElectricalPartRepository.class);
+        ElectricalProcurementWorkflowRepository electricalWorkflows =
+                mock(ElectricalProcurementWorkflowRepository.class);
+        PurchaseOrderDocumentRepository documents = mock(PurchaseOrderDocumentRepository.class);
+        PurchaseOrderDocumentLineRepository lines = mock(PurchaseOrderDocumentLineRepository.class);
+        ProjectStockItemRepository stockItems = mock(ProjectStockItemRepository.class);
+        AuthorizationService authorizationService = mock(AuthorizationService.class);
+        Projects project = new Projects();
+        ReflectionTestUtils.setField(project, "id", 7L);
+        when(projects.findById(7L)).thenReturn(Optional.of(project));
+        when(authorizationService.hasProjectPermission(any(), eq(7L),
+                eq("PURCHASE_COMPONENTS_UPDATE"), eq("PURCHASE"))).thenReturn(true);
+        DesignParts part = new DesignParts();
+        part.setPartNumber("PART-101");
+        part.setPartName("Assembly part");
+        part.setQuantity(new BigDecimal("2.000"));
+        part.setModeOfPurchase(ModeOfPurchase.STOCK);
+        part.setPartStatus(PartStatus.AVAILABLE_IN_STOCK);
+        when(parts.findForUpdate(101L, 7L)).thenReturn(Optional.of(part));
+        when(lines.existsByComponentTypeAndComponentId("MECHANICAL", 101L)).thenReturn(false);
+        ProjectStockItem stockItem = new ProjectStockItem();
+        stockItem.setAvailabilityStatus(AvailabilityStatus.AVAILABLE);
+        when(stockItems.findByDesignPartId(101L)).thenReturn(Optional.of(stockItem));
+        PurchaseOrderService service = new PurchaseOrderService(
+                projects, parts, workflows, manufacturingWorkflows, electricalParts, electricalWorkflows,
+                documents, lines, stockItems, mock(ElectricalStockItemRepository.class),
+                mock(PurchaseOrderPdfGenerator.class), mock(AuthAuditService.class), authorizationService,
+                storageRoot.toString());
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.createDrafts(
+                        7L, PurchaseOrderDiscipline.MECHANICAL, PurchaseOrderFlow.PURCHASE,
+                        request(101L), authentication()));
+
+        assertTrue(error.getMessage().contains("already available in store"));
+        verify(documents, never()).saveAndFlush(any(PurchaseOrderDocument.class));
+    }
+
+    @Test
     void preventsDraftCreationWhenSupplierProfileIsIncomplete(@TempDir Path storageRoot) {
         ProjectRepository projects = mock(ProjectRepository.class);
         DesignPartsRepository parts = mock(DesignPartsRepository.class);

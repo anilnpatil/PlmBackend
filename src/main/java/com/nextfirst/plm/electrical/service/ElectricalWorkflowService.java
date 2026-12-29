@@ -319,7 +319,23 @@ public class ElectricalWorkflowService {
     private List<ElectricalProcurementComponentResponse> procurementComponents(
             Long projectId, ElectricalModeOfPurchase mode) {
         requireProject(projectId);
-        List<ElectricalPart> parts = partRepository.findReadyForMode(projectId, mode, READY_STATUS);
+        List<ElectricalPart> parts = new ArrayList<>(
+                partRepository.findReadyForMode(projectId, mode, READY_STATUS));
+        if (mode == ElectricalModeOfPurchase.PURCHASE) {
+            List<ElectricalPart> availableStockParts = partRepository.findReadyForMode(
+                    projectId, ElectricalModeOfPurchase.STOCK, STOCK_READY_STATUS);
+            Map<Long, ElectricalStockItem> availableStockItems = availableStockParts.isEmpty()
+                    ? Map.of()
+                    : stockRepository.findByElectricalPartIdIn(partIds(availableStockParts)).stream()
+                            .collect(Collectors.toMap(
+                                    item -> item.getElectricalPart().getId(), Function.identity()));
+            availableStockParts.stream()
+                    .filter(part -> availableStockItems.containsKey(part.getId())
+                            && availableStockItems.get(part.getId()).getAvailabilityStatus()
+                                    == AvailabilityStatus.AVAILABLE)
+                    .forEach(parts::add);
+            parts.sort(java.util.Comparator.comparing(ElectricalPart::getPartNumber));
+        }
         return procurementComponents(parts, mode);
     }
 
@@ -358,6 +374,12 @@ public class ElectricalWorkflowService {
                 && pendingStockItem.getAvailabilityStatus() == AvailabilityStatus.PENDING_CONFIRMATION) {
             throw new IllegalArgumentException(
                     "Complete or cancel the pending store check before releasing a purchase order.");
+        }
+        if (request.purchaseOrderStatus() == PurchaseOrderStatus.RELEASED
+                && pendingStockItem != null
+                && pendingStockItem.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE) {
+            throw new IllegalArgumentException(
+                    "This part is already available in store and cannot be released on a purchase order.");
         }
         ElectricalProcurementWorkflow workflow = procurementRepository
                 .findByElectricalPartIdAndWorkflowType(electricalPartId, mode)

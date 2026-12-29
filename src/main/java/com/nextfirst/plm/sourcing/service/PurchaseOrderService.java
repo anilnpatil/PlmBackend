@@ -191,7 +191,7 @@ public class PurchaseOrderService {
         }
         LocalDate releaseDate = LocalDate.now();
         for (PurchaseOrderDocumentLine line : lineRepository.findByPurchaseOrderIdOrderById(documentId)) {
-            requireNoPendingStoreCheck(discipline, workflowType, line.getComponentId());
+            requirePurchaseOrderEligibleStoreStatus(discipline, workflowType, line.getComponentId());
             if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
                 if (workflowType == PurchaseOrderFlow.PURCHASE) {
                     PurchaseComponentWorkflow workflow = purchaseWorkflowRepository
@@ -458,7 +458,7 @@ public class PurchaseOrderService {
         if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
             DesignParts part = designPartsRepository.findForUpdate(componentId, project.getId())
                     .orElseThrow(() -> new DesignResourceNotFoundException("Part", componentId));
-            requireNoPendingStoreCheck(discipline, workflowType, componentId);
+            requirePurchaseOrderEligibleStoreStatus(discipline, workflowType, componentId);
             ModeOfPurchase expectedMode = workflowType == PurchaseOrderFlow.PURCHASE
                     ? ModeOfPurchase.PURCHASE : ModeOfPurchase.MANUFACTURE;
             if (part.getModeOfPurchase() != expectedMode
@@ -493,7 +493,7 @@ public class PurchaseOrderService {
 
         ElectricalPart part = electricalPartRepository.findForUpdate(componentId, project.getId())
                 .orElseThrow(() -> new DesignResourceNotFoundException("Electrical part", componentId));
-        requireNoPendingStoreCheck(discipline, workflowType, componentId);
+        requirePurchaseOrderEligibleStoreStatus(discipline, workflowType, componentId);
         ElectricalModeOfPurchase expectedMode = electricalWorkflowType(workflowType);
         if (part.getModeOfPurchase() != expectedMode
                 || part.getPartStatus() != ElectricalPartStatus.READY_TO_PURCHASE) {
@@ -527,7 +527,7 @@ public class PurchaseOrderService {
         if (discipline == PurchaseOrderDiscipline.MECHANICAL) {
             DesignParts part = designPartsRepository.findForUpdate(componentId, project.getId())
                     .orElseThrow(() -> new DesignResourceNotFoundException("Part", componentId));
-            requireNoPendingStoreCheck(discipline, workflowType, componentId);
+            requirePurchaseOrderEligibleStoreStatus(discipline, workflowType, componentId);
             ModeOfPurchase expectedMode = workflowType == PurchaseOrderFlow.PURCHASE
                     ? ModeOfPurchase.PURCHASE : ModeOfPurchase.MANUFACTURE;
             boolean correctMode = part.getModeOfPurchase() == expectedMode
@@ -562,7 +562,7 @@ public class PurchaseOrderService {
 
         ElectricalPart part = electricalPartRepository.findForUpdate(componentId, project.getId())
                 .orElseThrow(() -> new DesignResourceNotFoundException("Electrical part", componentId));
-        requireNoPendingStoreCheck(discipline, workflowType, componentId);
+        requirePurchaseOrderEligibleStoreStatus(discipline, workflowType, componentId);
         ElectricalModeOfPurchase expectedMode = electricalWorkflowType(workflowType);
         boolean correctMode = part.getModeOfPurchase() == expectedMode
                 || workflowType == PurchaseOrderFlow.PURCHASE && part.getModeOfPurchase() == null;
@@ -585,21 +585,25 @@ public class PurchaseOrderService {
                 workflow.getNegotiationPrice());
     }
 
-    private void requireNoPendingStoreCheck(
+    private void requirePurchaseOrderEligibleStoreStatus(
             PurchaseOrderDiscipline discipline, PurchaseOrderFlow workflowType, Long componentId) {
         if (workflowType != PurchaseOrderFlow.PURCHASE) {
             return;
         }
-        boolean pending = discipline == PurchaseOrderDiscipline.MECHANICAL
+        AvailabilityStatus availabilityStatus = discipline == PurchaseOrderDiscipline.MECHANICAL
                 ? projectStockItemRepository.findByDesignPartId(componentId)
-                        .map(item -> item.getAvailabilityStatus() == AvailabilityStatus.PENDING_CONFIRMATION)
-                        .orElse(false)
+                        .map(item -> item.getAvailabilityStatus())
+                        .orElse(null)
                 : electricalStockItemRepository.findByElectricalPartId(componentId)
-                        .map(item -> item.getAvailabilityStatus() == AvailabilityStatus.PENDING_CONFIRMATION)
-                        .orElse(false);
-        if (pending) {
+                        .map(item -> item.getAvailabilityStatus())
+                        .orElse(null);
+        if (availabilityStatus == AvailabilityStatus.PENDING_CONFIRMATION) {
             throw new IllegalArgumentException(
                     "Complete or cancel the pending store check before adding the part to a purchase order.");
+        }
+        if (availabilityStatus == AvailabilityStatus.AVAILABLE) {
+            throw new IllegalArgumentException(
+                    "This part is already available in store and cannot be added to or released on a purchase order.");
         }
     }
 

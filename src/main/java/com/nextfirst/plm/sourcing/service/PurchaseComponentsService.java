@@ -1,5 +1,7 @@
 package com.nextfirst.plm.sourcing.service;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -62,7 +64,19 @@ public class PurchaseComponentsService {
     public List<ProcurementComponentResponse> components(
             @P("projectId") Long projectId, Authentication authentication) {
         requireProject(projectId);
-        List<DesignParts> parts = eligibleParts(projectId);
+        List<DesignParts> parts = new ArrayList<>(eligibleParts(projectId));
+        List<DesignParts> availableStockParts = designPartsRepository.findReadyForMode(
+                projectId, ModeOfPurchase.STOCK, PartStatus.AVAILABLE_IN_STOCK, false);
+        Map<Long, ProjectStockItem> availableStockItems = stockRepository.findByDesignPartIdIn(
+                        availableStockParts.stream().map(DesignParts::getId).toList())
+                .stream().collect(Collectors.toMap(
+                        item -> item.getDesignPart().getId(), Function.identity()));
+        availableStockParts.stream()
+                .filter(part -> availableStockItems.containsKey(part.getId())
+                        && availableStockItems.get(part.getId()).getAvailabilityStatus()
+                                == AvailabilityStatus.AVAILABLE)
+                .forEach(parts::add);
+        parts.sort(Comparator.comparing(DesignParts::getPartNumber));
         Map<Long, ProjectStockItem> stockItems = stockRepository.findByDesignPartIdIn(
                         parts.stream().map(DesignParts::getId).toList())
                 .stream().collect(Collectors.toMap(
@@ -134,6 +148,12 @@ public class PurchaseComponentsService {
                 && stockItem.getAvailabilityStatus() == AvailabilityStatus.PENDING_CONFIRMATION) {
             throw new IllegalArgumentException(
                     "Complete or cancel the pending store check before releasing a purchase order.");
+        }
+        if (request.purchaseOrderStatus() == PurchaseOrderStatus.RELEASED
+                && stockItem != null
+                && stockItem.getAvailabilityStatus() == AvailabilityStatus.AVAILABLE) {
+            throw new IllegalArgumentException(
+                    "This part is already available in store and cannot be released on a purchase order.");
         }
         PurchaseComponentWorkflow workflow = workflowRepository.findByDesignPartId(designPartId)
                 .orElseGet(PurchaseComponentWorkflow::new);

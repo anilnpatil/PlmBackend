@@ -110,6 +110,34 @@ class ElectricalWorkflowServiceTest {
     }
 
     @Test
+    void purchaseQueueShowsPartsAlreadyAvailableInStock() {
+        ElectricalPart stockPart = new ElectricalPart();
+        stockPart.setAssembly(assembly);
+        stockPart.setPartNumber("EL-32");
+        stockPart.setPartName("Stored sensor");
+        stockPart.setQuantity(BigDecimal.ONE);
+        stockPart.setModeOfPurchase(ElectricalModeOfPurchase.STOCK);
+        stockPart.setPartStatus(ElectricalPartStatus.AVAILABLE_IN_STOCK);
+        ReflectionTestUtils.setField(stockPart, "id", 32L);
+        ElectricalStockItem stockItem = new ElectricalStockItem();
+        stockItem.setElectricalPart(stockPart);
+        stockItem.setAvailabilityStatus(AvailabilityStatus.AVAILABLE);
+        when(partRepository.findReadyForMode(
+                7L, ElectricalModeOfPurchase.PURCHASE, ElectricalPartStatus.READY_TO_PURCHASE))
+                .thenReturn(List.of());
+        when(partRepository.findReadyForMode(
+                7L, ElectricalModeOfPurchase.STOCK, ElectricalPartStatus.AVAILABLE_IN_STOCK))
+                .thenReturn(List.of(stockPart));
+        when(stockRepository.findByElectricalPartIdIn(List.of(32L))).thenReturn(List.of(stockItem));
+
+        var result = service.purchaseComponents(7L, null);
+
+        assertEquals(1, result.size());
+        assertEquals(32L, result.get(0).electricalPartId());
+        assertEquals(StoreStatus.AVAILABLE, result.get(0).storeStatus());
+    }
+
+    @Test
     void assemblyComponentsIncludeTheStoredPartReceivingDate() {
         when(partRepository.findReadyForAssembly(
                 7L,
