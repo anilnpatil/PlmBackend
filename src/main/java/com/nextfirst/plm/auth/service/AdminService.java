@@ -419,9 +419,5 @@ public class AdminService {
         return "MANUFACTURING".equalsIgnoreCase(areaCode) ? "SOURCING" : areaCode;
     }
 
-    private Set<String> sorted(Set<String> values) {
-        return new TreeSet<>(values);
-    }
-
     public record FunctionalAreaResponse(String code, String name) {}
 }

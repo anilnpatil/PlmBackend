@@ -269,10 +269,6 @@ public class DesignRegisterService {
         DesignParts part = partsRepository.findByIdAndMainAssemblyProjectId(partId, projectId)
                 .orElseThrow(() -> new DesignResourceNotFoundException("Part", partId));
         requireMatchingVersion(part, request.version());
-        ModeOfPurchase requestedMode = request.modeOfPurchase() == null
-                ? (part.getModeOfPurchase() == null ? ModeOfPurchase.PURCHASE : part.getModeOfPurchase())
-                : request.modeOfPurchase();
-
         String number = request.partNumber().trim();
         boolean numberChanged = !part.getPartNumber().equalsIgnoreCase(number);
         if (numberChanged) {

@@ -389,14 +389,6 @@ public class PurchaseOrderPdfGenerator {
         drawText(stream, text, x + (width - renderedWidth) / 2, y, fontSize, font, horizontalScale);
     }
 
-    private void drawFittedText(
-            PDPageContentStream stream, String text, float x, float y, float width, float fontSize, PDFont font)
-            throws IOException {
-        float textWidth = font.getStringWidth(safe(text)) / 1000 * fontSize;
-        float horizontalScale = textWidth <= width ? 100 : width / textWidth * 100;
-        drawText(stream, text, x, y, fontSize, font, horizontalScale);
-    }
-
     private void drawRightFittedText(
             PDPageContentStream stream, String text, float rightX, float y, float width, float fontSize, PDFont font)
             throws IOException {
@@ -445,18 +437,6 @@ public class PurchaseOrderPdfGenerator {
 
     private float textWidth(String value, PDFont font, float fontSize) throws IOException {
         return font.getStringWidth(value) / 1000 * fontSize;
-    }
-
-    private void drawMultiline(
-            PDPageContentStream stream, String value, float x, float y, float fontSize, float leading, int maxLines)
-            throws IOException {
-        List<String> lines = new ArrayList<>();
-        for (String sourceLine : safe(value).split("\\R")) {
-            lines.addAll(wrap(sourceLine, 100));
-        }
-        for (int i = 0; i < Math.min(lines.size(), maxLines); i++) {
-            drawText(stream, lines.get(i), x, y - i * leading, fontSize, PDType1Font.HELVETICA);
-        }
     }
 
     private void drawText(PDPageContentStream stream, String value, float x, float y, float size, PDFont font)

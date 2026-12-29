@@ -9,7 +9,6 @@ import org.springframework.data.repository.query.Param;
 
 import com.nextfirst.plm.assembly.dto.AssemblyComponentResponse;
 import com.nextfirst.plm.assembly.entity.AssemblyComponentWorkflow;
-import com.nextfirst.plm.assembly.entity.AssemblyStatus;
 import com.nextfirst.plm.design.entity.DesignParts;
 import com.nextfirst.plm.design.entity.ModeOfPurchase;
 import com.nextfirst.plm.design.entity.PartStatus;
