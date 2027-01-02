@@ -1,3 +1,5 @@
+server:
+  port: ${PLM_SERVER_PORT:2027}
 spring:
   application:
     name: PlmBackend
@@ -28,8 +30,8 @@ plm:
   auth:
     jwt-secret: ${PLM_JWT_SECRET:local-development-jwt-secret-change-in-production}
     token-validity-minutes: 60
-    allowed-origin: ${PLM_ALLOWED_ORIGIN:http://localhost:4200}
+    allowed-origin: ${PLM_ALLOWED_ORIGIN:http://192.168.10.110:2700,http://localhost:2700}
     bootstrap:
       email: ${PLM_BOOTSTRAP_ADMIN_EMAIL:anil.p@nextfirst.com}
-      password: ${PLM_BOOTSTRAP_ADMIN_PASSWORD:test123456789}
+      password: ${PLM_BOOTSTRAP_ADMIN_PASSWORD:test1234}
       full-name: ${PLM_BOOTSTRAP_ADMIN_NAME:PLM Administrator}
